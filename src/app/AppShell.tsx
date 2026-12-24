@@ -6,11 +6,13 @@ import { SimulationBar, useSimulationActive } from '@/features/simulator';
 import { Toaster } from '@/ui/toast';
 import { BottomNav, SideNav } from './Nav';
 import { UpdateBanner } from './UpdateBanner';
+import { useNavigationMotion } from './useNavigationMotion';
 
 export function AppShell() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const simulating = useSimulationActive();
+  useNavigationMotion(pathname);
   return (
     <>
       <a
@@ -26,7 +28,7 @@ export function AppShell() {
         <main
           id="main"
           tabIndex={-1}
-          className="pb-shell mx-auto w-full max-w-5xl min-w-0 pt-[calc(env(safe-area-inset-top)+1.5rem)] pr-[calc(env(safe-area-inset-right)+1.25rem)] pl-[calc(env(safe-area-inset-left)+1.25rem)] outline-none lg:px-10 lg:pt-10"
+          className={`${pathname === '/player' ? 'player-screen' : ''} pb-shell mx-auto w-full max-w-5xl min-w-0 pt-[calc(env(safe-area-inset-top)+1.5rem)] pr-[calc(env(safe-area-inset-right)+1.25rem)] pl-[calc(env(safe-area-inset-left)+1.25rem)] outline-none lg:px-10 lg:pt-10`}
         >
           <Outlet />
         </main>
@@ -34,7 +36,9 @@ export function AppShell() {
       <div className="fixed inset-x-0 bottom-0 z-30">
         <UpdateBanner />
         <PlayerNotice />
-        {simulating ? pathname !== '/simulator' && <SimulationBar /> : pathname !== '/player' && <MiniPlayer />}
+        <div className="mini-bar">
+          {simulating ? pathname !== '/simulator' && <SimulationBar /> : pathname !== '/player' && <MiniPlayer />}
+        </div>
         <BottomNav />
       </div>
       <Toaster />

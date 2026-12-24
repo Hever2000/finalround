@@ -1,7 +1,10 @@
 import { moveInArray } from './collection';
 import type { DanceId, Discipline } from './dances';
 import { tracksOfDance } from './library';
+import { SILENCE, type RestSound } from './restSound';
 import type { Track } from './track';
+
+export { isRestTrackMissing, type RestSound } from './restSound';
 
 export interface SimulationSlot {
   danceId: DanceId;
@@ -13,9 +16,12 @@ export interface SimulationSetup {
   discipline: Discipline;
   /** Un baile por lugar, en el orden en que suenan. */
   slots: SimulationSlot[];
-  fadeSec: number;
   restSec: number;
+  restSound: RestSound;
 }
+
+/** Como se guardaba hasta la 0.1: con fade a elección y descansos siempre mudos. */
+export type LegacySetup = Omit<SimulationSetup, 'restSound'> & { fadeSec?: number };
 
 /** Lo que se está configurando, sin guardar con nombre. Cada disciplina conserva el suyo. */
 export interface SimulationDrafts {
@@ -37,11 +43,11 @@ export interface Limits {
 }
 
 export const DURATION_LIMITS: Limits = { min: 5, max: 600 };
-export const FADE_LIMITS: Limits = { min: 0, max: 60 };
 export const REST_LIMITS: Limits = { min: 0, max: 600 };
 export const DEFAULT_DURATION_SEC = 90;
-const DEFAULT_FADE_SEC = 5;
-const DEFAULT_REST_SEC = 30;
+/** Igual para todas las finales: la música nunca se corta en seco. */
+export const FADE_SEC = 5;
+export const DEFAULT_REST_SEC = 10;
 
 /** Orden de una final. No es el de la biblioteca: acá Latin empieza con Cha-Cha-Cha. */
 export const FINAL_ORDER: Record<Discipline, readonly DanceId[]> = {
@@ -57,9 +63,22 @@ export function createSetup(discipline: Discipline): SimulationSetup {
   return {
     discipline,
     slots: FINAL_ORDER[discipline].map((danceId) => ({ danceId, trackId: null, durationSec: DEFAULT_DURATION_SEC })),
-    fadeSec: DEFAULT_FADE_SEC,
     restSec: DEFAULT_REST_SEC,
+    restSound: SILENCE,
   };
+}
+
+export function upgradeSetup({ discipline, slots, restSec }: LegacySetup): SimulationSetup {
+  return { discipline, slots, restSec, restSound: SILENCE };
+}
+
+/** El descanso por defecto hasta la 0.1. */
+const LEGACY_REST_SEC = 30;
+
+/** Un borrador con el descanso de antes pasa al nuevo: nadie lo eligió a propósito. */
+export function upgradeDraft(draft: LegacySetup): SimulationSetup {
+  const setup = upgradeSetup(draft);
+  return setup.restSec === LEGACY_REST_SEC ? { ...setup, restSec: DEFAULT_REST_SEC } : setup;
 }
 
 export const createDrafts = (): SimulationDrafts => ({

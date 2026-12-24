@@ -7,8 +7,8 @@ import {
 import { FinalRoundDatabase } from '@/core/db/database';
 import { clearAbandonedRenders } from '@/core/render';
 import { fadeGain, toPcm16 } from '@/core/render/pcm';
-import { RENDER_SAMPLE_RATE, estimateBytes, renderSimulation, type RenderDeps, type RenderRequest } from '@/core/render/renderSimulation';
-import { applyDurationToAll, createSetup } from '@/domain/simulation';
+import { RENDER_SAMPLE_RATE, estimateBytes, renderSimulation, type RenderDeps, type RenderRequest, type RenderedSimulation } from '@/core/render/renderSimulation';
+import { applyDurationToAll, createSetup, type RestSound, type SimulationSetup } from '@/domain/simulation';
 import { makeTrack } from '../helpers/tracks';
 
 beforeEach(async () => {
@@ -19,6 +19,14 @@ const samples = (channels: Float32Array<ArrayBuffer>[], outputChannels: 1 | 2) =
   ...new Int16Array(toPcm16({ channels, outputChannels, fadeFrames: 0 })),
 ];
 const constant = (frames: number, value: number) => new Float32Array(frames).fill(value);
+
+/** Muestras del canal izquierdo de cada descanso. */
+const restsOf = async ({ blob, timeline, channels }: RenderedSimulation) => {
+  const written = new Int16Array(await blob.arrayBuffer(), WAV_HEADER_BYTES);
+  return timeline.segments
+    .filter(({ kind }) => kind === 'rest')
+    .map(({ startFrame, endFrame }) => written.subarray(startFrame * channels, endFrame * channels).filter((_, index) => index % channels === 0));
+};
 
 describe('PCM', () => {
   it('el fade baja siempre y termina en cero exacto', () => {
@@ -64,6 +72,7 @@ describe('render', () => {
 
   const deps = (overrides: Partial<RenderDeps> = {}): RenderDeps => ({
     getBlob: async (id) => (id in lengths ? new Blob([id]) : null),
+    getSound: async (id) => (id in lengths ? new Blob([id]) : null),
     decode: async (blob, maxFrames) => {
       decoding += 1;
       maxDecoding = Math.max(maxDecoding, decoding);
@@ -80,6 +89,7 @@ describe('render', () => {
     songs: ids.map((id) => ({ trackId: id, title: `Tema ${id}`, durationSec: 1, playsSec: Math.min(1, lengths[id] ?? 1) })),
     fadeSec,
     restSec,
+    restSound: { kind: 'silence' },
   });
   const run = (input: RenderRequest, overrides?: Partial<RenderDeps>, signal = new AbortController().signal) =>
     renderSimulation(input, signal, undefined, deps(overrides));
@@ -120,6 +130,69 @@ describe('render', () => {
     const { timeline, blob } = await run(request(['a', 'c'], 0));
     expect(timeline.segments).toHaveLength(2);
     expect(blob.size).toBe(WAV_HEADER_BYTES + 88_200 * 4);
+  });
+
+  const withSound = (restSec: number, restSound: RestSound): RenderRequest => ({ ...request(['a', 'b', 'c'], restSec), restSound });
+
+  it('un sonido más corto que el descanso suena una vez y sigue el silencio', async () => {
+    const decode = vi.fn(deps().decode);
+    const render = await run(withSound(2, { kind: 'track', trackId: 'b' }), { decode });
+    const rests = await restsOf(render);
+    expect(rests).toHaveLength(2);
+    for (const rest of rests) {
+      expect(rest.length).toBe(88_200);
+      expect(rest.subarray(0, 22_050).every((sample) => sample === 16384)).toBe(true);
+      expect(rest.subarray(22_050).every((sample) => sample === 0)).toBe(true);
+    }
+    // Tres bailes y el sonido, que se decodifica una sola vez para todos los descansos.
+    expect(decode).toHaveBeenCalledTimes(4);
+    expect(maxDecoding).toBe(1);
+    expect(await db.renderParts.count()).toBe(4);
+    expect(render.restSoundFailed).toBe(false);
+    await render.discard();
+    expect(await db.renderParts.count()).toBe(0);
+  });
+
+  it('uno más largo baja y termina justo con el descanso, sin cambiar el largo de la final', async () => {
+    lengths.applause = 3;
+    const silent = await run(request(['a', 'b', 'c'], 2));
+    const render = await run(withSound(2, { kind: 'builtin', id: 'applause' }));
+    expect(render.blob.size).toBe(silent.blob.size);
+    expect(render.timeline).toEqual(silent.timeline);
+    for (const rest of await restsOf(render)) {
+      // La mitad de 16384: los aplausos van con `gain` 0.5.
+      expect([rest[0], rest[44_100 - 1], rest.at(-1)]).toEqual([8192, 8192, 0]);
+      // Todavía se oye cerca del final: el fade llega hasta la última muestra.
+      expect(rest[88_200 - 441]!).toBeGreaterThan(0);
+      expect(rest[66_150]!).toBeLessThan(8192);
+    }
+  });
+
+  it('el sonido del descanso también se graba en mono', async () => {
+    const input = withSound(1, { kind: 'track', trackId: 'b' });
+    const render = await run(input, { availableBytes: async () => estimateBytes(input, 1) + 10_000_000 });
+    expect(render.channels).toBe(1);
+    for (const rest of await restsOf(render)) expect([rest[0], rest[22_049], rest[22_050]]).toEqual([16384, 16384, 0]);
+  });
+
+  it('si el sonido falta o no se puede leer, el descanso queda mudo y avisa', async () => {
+    lengths.roto = 3;
+    const sounds: RestSound[] = [{ kind: 'track', trackId: 'borrada' }, { kind: 'track', trackId: 'roto' }, { kind: 'builtin', id: 'applause' }];
+    for (const sound of sounds) {
+      const render = await run(withSound(1, sound));
+      expect(render.restSoundFailed).toBe(true);
+      for (const rest of await restsOf(render)) expect(rest.every((sample) => sample === 0)).toBe(true);
+    }
+    const offline = await run(withSound(1, { kind: 'builtin', id: 'applause' }), { getSound: () => Promise.reject(new TypeError('red')) });
+    expect(offline.restSoundFailed).toBe(true);
+  });
+
+  it('sin descansos no busca el sonido', async () => {
+    const getSound = vi.fn(async () => null);
+    const render = await run(withSound(0, { kind: 'builtin', id: 'applause' }), { getSound });
+    const single = await run({ ...request(['a'], 5), restSound: { kind: 'builtin', id: 'applause' } }, { getSound });
+    expect(getSound).not.toHaveBeenCalled();
+    expect([render.restSoundFailed, single.restSoundFailed]).toEqual([false, false]);
   });
 
   it('nombra la canción que falla y borra lo ya escrito', async () => {
@@ -169,6 +242,12 @@ describe('render', () => {
   });
 });
 
+/** Como se guardaba hasta la 0.1. */
+const legacy = (setup: SimulationSetup, restSec: number) => {
+  const { restSound: _, ...rest } = setup;
+  return { ...rest, fadeSec: 8, restSec };
+};
+
 describe('configuraciones guardadas', () => {
   it('crea, lista, cambia el nombre, reemplaza y elimina', async () => {
     const latin = createSetup('latin');
@@ -201,6 +280,38 @@ describe('configuraciones guardadas', () => {
     expect(await current.tracks.where('danceId').equals('samba').count()).toBe(1);
     expect(await (await current.audioFiles.get('a'))?.blob.text()).toBe('audio');
     expect(await current.renderParts.count()).toBe(0);
+    current.close();
+  });
+
+  it('la versión 4 baja una sola vez el descanso de los borradores de 30 a 10', async () => {
+    const name = 'migracion-descanso';
+    const old = new Dexie(name);
+    old.version(3).stores({ settings: 'key', simulations: 'id, createdAt' });
+    await old.table('settings').add({
+      key: 'simulatorDraft',
+      value: { discipline: 'standard', drafts: { latin: legacy(createSetup('latin'), 30), standard: legacy(createSetup('standard'), 45) } },
+    });
+    await old.table('settings').add({ key: 'app', value: { theme: 'light' } });
+    await old.table('simulations').add({ id: 's', name: 'Final', setup: legacy(createSetup('latin'), 30), createdAt: 1, updatedAt: 1 });
+    old.close();
+
+    const current = new FinalRoundDatabase(name);
+    const drafts = async () => ((await current.settings.get('simulatorDraft')) as { value: { discipline: string; drafts: Record<string, SimulationSetup> } }).value;
+    const upgraded = await drafts();
+    expect(upgraded).toEqual({
+      discipline: 'standard',
+      drafts: { latin: createSetup('latin'), standard: { ...createSetup('standard'), restSec: 45 } },
+    });
+    expect(await current.settings.get('app')).toEqual({ key: 'app', value: { theme: 'light' } });
+    // La guardada con nombre conserva sus 30 segundos.
+    expect((await current.simulations.get('s'))?.setup).toEqual({ ...createSetup('latin'), restSec: 30 });
+
+    // Un 30 elegido después se respeta al volver a abrir.
+    upgraded.drafts.latin!.restSec = 30;
+    await current.settings.put({ key: 'simulatorDraft', value: upgraded as never });
+    current.close();
+    await current.open();
+    expect((await drafts()).drafts.latin!.restSec).toBe(30);
     current.close();
   });
 });

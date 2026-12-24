@@ -62,7 +62,7 @@ En **Resultado** anotá «bien» o qué pasó. Repetí la lista en cada entorno:
 
 ## 4. Final con la pantalla bloqueada
 
-Latin, bailes de 1:30, fade-out de 5 s y descanso de 0:30.
+Latin, bailes de 1:30, descanso de 0:30 y sonido del descanso en Silencio.
 
 | # | Pasos | Esperado | A | B | C | D |
 |---|---|---|---|---|---|---|
@@ -75,6 +75,19 @@ Latin, bailes de 1:30, fade-out de 5 s y descanso de 0:30.
 | 4.7 | Pausar 2 minutos durante un descanso y seguir | Retoma en el mismo punto | | | | |
 | 4.8 | Desbloquear a mitad de la final | Baile y tiempo correctos | | | | |
 | 4.9 | Repetir con bailes de 2:00 y descansos de 1:00 | No se cierra ni se recarga | | | | |
+| 4.10 | Repetir con descanso de 0:10 y Aplausos, bloqueado | Se oyen en cada descanso, bajan y terminan justo antes del baile. Anotar si suenan más fuerte que la música | | | | |
+| 4.11 | Igual, con una canción tuya de espera | Suena desde el principio en cada descanso | | | | |
+
+## 4b. Animaciones
+
+| # | Pasos | Esperado | A | B | C | D |
+|---|---|---|---|---|---|---|
+| 4b.1 | Tocar la barra del reproductor | Sube desde abajo y la tapa crece hasta su lugar. La música no se corta | | | | |
+| 4b.2 | Arrastrarlo hacia abajo y soltar. Repetir con un tirón corto y rápido, y con uno corto y lento | Los dos primeros lo cierran; el último vuelve a su lugar | | | | |
+| 4b.3 | Mover la posición y la velocidad, y ordenar la cola | No arrastran el reproductor | | | | |
+| 4b.4 | Volver deslizando desde el borde | Una sola animación, la del sistema | | | | |
+| 4b.5 | Cambiar de pestaña varias veces, rápido | El indicador se desliza y nada se traba | | | | |
+| 4b.6 | Activar «Reducir movimiento» en el sistema y repetir | Todo funciona, sin animaciones | | | | |
 
 ## 5. Sin conexión
 

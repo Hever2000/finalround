@@ -1,5 +1,6 @@
 import { buildTimeline, type Timeline } from '@/domain/timeline';
-import { totalSeconds } from '@/domain/simulation';
+import { BUILTIN_SOUNDS, type BuiltinSoundId } from '@/domain/restSound';
+import { totalSeconds, type RestSound } from '@/domain/simulation';
 import { WAV_HEADER_BYTES, wavHeader } from '../audio/wav';
 import { addRenderPart, deleteRenderParts, getAudioBlob, listRenderParts } from '../db';
 import { createId } from '../id';
@@ -8,11 +9,14 @@ import { decodeStart } from './decode';
 import type { ChannelCount } from './pcm';
 import { createPcmConverter, type PcmConverter } from './pcmConverter';
 import { holdRenderLock } from './renderLock';
+import { getBuiltinSound } from './sounds';
 
 export const RENDER_SAMPLE_RATE = 44_100;
 const BYTES_PER_SAMPLE = 2;
 /** Lugar que se deja libre además del render. */
 const SPACE_MARGIN_BYTES = 10_000_000;
+/** Cuánto tarda en bajar un sonido más largo que el descanso; nunca más de la mitad. */
+const REST_FADE_SEC = 3;
 
 export interface RenderSong {
   trackId: string;
@@ -27,6 +31,7 @@ export interface RenderRequest {
   songs: readonly RenderSong[];
   fadeSec: number;
   restSec: number;
+  restSound: RestSound;
 }
 
 export type RenderFailure =
@@ -52,12 +57,15 @@ export interface RenderedSimulation {
   blob: Blob;
   timeline: Timeline;
   channels: ChannelCount;
+  /** No se pudo leer el sonido elegido: los descansos quedaron mudos. */
+  restSoundFailed: boolean;
   /** Borra los temporales. El blob los usa: llamar solo al terminar de reproducir. */
   discard(): Promise<void>;
 }
 
 export interface RenderDeps {
   getBlob(trackId: string): Promise<Blob | null>;
+  getSound(id: BuiltinSoundId): Promise<Blob | null>;
   decode(blob: Blob, maxFrames: number, sampleRate: number): Promise<Float32Array<ArrayBuffer>[]>;
   createConverter(): PcmConverter;
   availableBytes(): Promise<number | null>;
@@ -65,6 +73,7 @@ export interface RenderDeps {
 
 const browserDeps: RenderDeps = {
   getBlob: getAudioBlob,
+  getSound: getBuiltinSound,
   decode: decodeStart,
   createConverter: createPcmConverter,
   availableBytes,
@@ -78,7 +87,7 @@ export function estimateBytes({ songs, restSec }: RenderRequest, channels: Chann
 }
 
 /**
- * Arma la simulación completa en un solo WAV, con fades y silencios grabados.
+ * Arma la simulación completa en un solo WAV, con fades y descansos grabados.
  * Un tema por vez: cinco decodificados juntos cierran la app en iOS.
  */
 export async function renderSimulation(
@@ -125,8 +134,11 @@ async function renderWith(
   try {
     converter = deps.createConverter();
     const danceFrames: number[] = [];
+    const restFrames = toFrames(request.restSec);
+    const hasRestSound = request.restSound.kind !== 'silence' && restFrames > 0 && request.songs.length > 1;
+    const steps = request.songs.length + (hasRestSound ? 1 : 0);
     for (const [song, { trackId, title, durationSec }] of request.songs.entries()) {
-      const report = (fraction: number) => onProgress({ song, done: (song + fraction) / request.songs.length });
+      const report = (fraction: number) => onProgress({ song, done: (song + fraction) / steps });
       report(0);
       const decoded = await abortable(signal, decodeSong(trackId, title, toFrames(durationSec), deps));
       danceFrames.push(decoded[0]!.length);
@@ -139,11 +151,20 @@ async function renderWith(
       await abortable(signal, addRenderPart({ renderId, index: song, blob: new Blob([pcm]) }));
       report(1);
     }
-    const restFrames = toFrames(request.restSec);
+    let restSoundFailed = false;
+    if (hasRestSound) {
+      const decoded = await abortable(signal, decodeRestSound(request.restSound, restFrames, deps));
+      restSoundFailed = decoded === null;
+      if (decoded) {
+        const pcm = await abortable(signal, converter.convert({ ...decoded, outputChannels: channels }));
+        await abortable(signal, addRenderPart({ renderId, index: request.songs.length, blob: new Blob([pcm]) }));
+      }
+      onProgress({ song: request.songs.length - 1, done: 1 });
+    }
     // Releídos de la base: el navegador puede servirlos desde el disco.
     const parts = await abortable(signal, listRenderParts(renderId));
     const timeline = buildTimeline(danceFrames, restFrames, RENDER_SAMPLE_RATE);
-    return { blob: assemble(timeline, parts, channels), timeline, channels, discard };
+    return { blob: assemble(timeline, parts, channels), timeline, channels, restSoundFailed, discard };
   } catch (error) {
     await discard().catch(() => undefined);
     throw error;
@@ -160,14 +181,39 @@ async function decodeSong(trackId: string, title: string, maxFrames: number, dep
   return decoded;
 }
 
+/** Un adorno no justifica perder la final: si falta o no se puede leer, `null`. */
+async function decodeRestSound(sound: RestSound, restFrames: number, deps: RenderDeps) {
+  if (sound.kind === 'silence') return null;
+  try {
+    const blob = await (sound.kind === 'builtin' ? deps.getSound(sound.id) : deps.getBlob(sound.trackId));
+    if (!blob) return null;
+    // Una muestra de más alcanza para saber si no entra en el descanso.
+    const decoded = await deps.decode(blob, restFrames + 1, RENDER_SAMPLE_RATE);
+    if (!decoded[0]?.length) return null;
+    const gain = sound.kind === 'builtin' ? (BUILTIN_SOUNDS.find(({ id }) => id === sound.id)?.gain ?? 1) : 1;
+    if (gain !== 1) for (const channel of decoded) channel.forEach((sample, frame) => (channel[frame] = sample * gain));
+    const longer = decoded[0].length > restFrames;
+    return {
+      channels: longer ? decoded.map((channel) => channel.subarray(0, restFrames)) : decoded,
+      fadeFrames: longer ? Math.min(toFrames(REST_FADE_SEC), Math.floor(restFrames / 2)) : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** `parts`: un tramo por baile y, si lo hay, el sonido que se repite en cada descanso. */
 function assemble(timeline: Timeline, parts: readonly Blob[], channels: ChannelCount): Blob {
   const frameBytes = channels * BYTES_PER_SAMPLE;
   const format = { sampleRate: RENDER_SAMPLE_RATE, channels, bitsPerSample: BYTES_PER_SAMPLE * 8 };
-  const body = timeline.segments.flatMap((segment) =>
-    segment.kind === 'dance'
-      ? [parts[segment.dance]!]
-      : silence((segment.endFrame - segment.startFrame) * frameBytes, RENDER_SAMPLE_RATE * frameBytes),
-  );
+  const dances = timeline.segments.filter(({ kind }) => kind === 'dance').length;
+  const restSound = parts[dances];
+  const body = timeline.segments.flatMap((segment) => {
+    if (segment.kind === 'dance') return [parts[segment.dance]!];
+    const bytes = (segment.endFrame - segment.startFrame) * frameBytes;
+    const quiet = silence(bytes - (restSound?.size ?? 0), RENDER_SAMPLE_RATE * frameBytes);
+    return restSound ? [restSound, ...quiet] : quiet;
+  });
   return new Blob([wavHeader(format, timeline.totalFrames * frameBytes), ...body], { type: 'audio/wav' });
 }
 

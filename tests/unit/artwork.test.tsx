@@ -28,9 +28,9 @@ const image = () => ({ image: new Blob(['i']), thumb: new Blob(['t']) });
 
 it('sin tapa muestra el logo del baile, y cambia con él', () => {
   const view = render(<Artwork track={makeTrack({ id: 'sin', danceId: 'samba' })} />);
-  expect(srcOf(view.container)).toBe('/logos/samba.svg');
+  expect(srcOf(view.container)).toBe('/logos/samba.png');
   view.rerender(<Artwork track={makeTrack({ id: 'sin', danceId: 'rumba' })} />);
-  expect(srcOf(view.container)).toBe('/logos/rumba.svg');
+  expect(srcOf(view.container)).toBe('/logos/rumba.jpg');
   view.rerender(<Artwork track={null} />);
   expect(srcOf(view.container)).toBe('/logos/song.svg');
 });
@@ -42,7 +42,7 @@ it('la tapa que se encuentra después aparece sola, y vuelve al logo si no se pu
   await act(() => saveCover('con', image()));
   await waitFor(() => expect(srcOf(view.container)).toMatch(/^blob:/));
   act(() => void view.container.querySelector('img')!.dispatchEvent(new Event('error')));
-  expect(srcOf(view.container)).toBe('/logos/jive.svg');
+  expect(srcOf(view.container)).toBe('/logos/jive.png');
 });
 
 it('dos vistas comparten la URL, y se revoca un rato después de la última', async () => {

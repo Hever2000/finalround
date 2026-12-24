@@ -20,7 +20,7 @@ let library: { onSuspend: ReturnType<typeof vi.fn<() => void>>; onResume: Return
 const song = (danceId: 'samba' | 'rumba' | 'jive') => ({
   trackId: danceId, danceId, title: `Tema ${danceId}`, artist: '', durationSec: 30, playsSec: 30,
 });
-const plan: SimulationPlan = { songs: [song('samba'), song('rumba'), song('jive')], fadeSec: 2, restSec: 5 };
+const plan: SimulationPlan = { songs: [song('samba'), song('rumba'), song('jive')], fadeSec: 2, restSec: 5, restSound: { kind: 'silence' } };
 // 0-30 samba, 30-35 descanso, 35-65 rumba, 65-70 descanso, 70-100 jive.
 const timeline = buildTimeline([3000, 3000, 3000], 500, 100);
 
@@ -46,7 +46,7 @@ beforeEach(() => {
   engine.acquire('library', library).setRate(0.8);
   discard = vi.fn<() => Promise<void>>(async () => undefined);
   allowSleep = vi.fn<() => void>();
-  render = vi.fn(async (): Promise<RenderedSimulation> => ({ blob: new Blob(['wav']), timeline, channels: 2, discard }));
+  render = vi.fn(async (): Promise<RenderedSimulation> => ({ blob: new Blob(['wav']), timeline, channels: 2, restSoundFailed: false, discard }));
   controller = new SimulationController({
     engine,
     render: render as never,
@@ -74,6 +74,12 @@ it('habilita el audio dentro del toque, suspende la biblioteca y suena a velocid
   await settle();
   expect(state()).toMatchObject({ phase: 'running', playing: true, mono: false });
   expect(audio.playbackRate).toBe(1);
+});
+
+it('si el sonido del descanso no se pudo leer, la final suena igual y avisa', async () => {
+  render.mockResolvedValue({ blob: new Blob(['wav']), timeline, channels: 2, restSoundFailed: true, discard });
+  await startPlaying();
+  expect(state()).toMatchObject({ phase: 'running', playing: true, restSoundFailed: true });
 });
 
 it('salta, vuelve y actualiza los metadatos solo según la posición del audio', async () => {
@@ -122,7 +128,7 @@ it('al terminar borra los temporales y devuelve el audio a la biblioteca', async
 it('cancelar mientras prepara aborta el render y descarta uno que llegue tarde', async () => {
   let signal: AbortSignal | undefined;
   const late = new EventTarget();
-  const lateRender: RenderedSimulation = { blob: new Blob(), timeline, channels: 2, discard };
+  const lateRender: RenderedSimulation = { blob: new Blob(), timeline, channels: 2, restSoundFailed: false, discard };
   render.mockImplementation((_plan: unknown, given: AbortSignal) => {
     signal = given;
     return new Promise((resolve) => late.addEventListener('done', () => resolve(lateRender)));

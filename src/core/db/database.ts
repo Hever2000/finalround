@@ -2,7 +2,7 @@ import Dexie, { type EntityTable, type Table } from 'dexie';
 import type { Collection } from '@/domain/collection';
 import type { QueueState } from '@/domain/queue';
 import type { Settings } from '@/domain/settings';
-import type { SavedSimulation, SimulationDrafts } from '@/domain/simulation';
+import { upgradeDraft, upgradeSetup, type SavedSimulation, type SimulationDrafts } from '@/domain/simulation';
 import type { Track } from '@/domain/track';
 
 export interface AudioFileRow {
@@ -65,6 +65,17 @@ export class FinalRoundDatabase extends Dexie {
     this.version(2).stores({ renderParts: '[renderId+index], renderId' });
     // También solo suma: las tapas de lo ya importado se buscan después, de a una.
     this.version(3).stores({ covers: 'trackId, tries' });
+    // Mismas tablas: sin fade a elección, con sonido en el descanso. Corre una sola vez.
+    this.version(4).upgrade(async (transaction) => {
+      await transaction.table<SavedSimulation>('simulations').toCollection().modify((saved) => {
+        saved.setup = upgradeSetup(saved.setup);
+      });
+      await transaction.table<SettingRow>('settings').where('key').equals('simulatorDraft').modify((row) => {
+        if (row.key !== 'simulatorDraft') return;
+        const { drafts } = row.value;
+        row.value.drafts = { latin: upgradeDraft(drafts.latin), standard: upgradeDraft(drafts.standard) };
+      });
+    });
   }
 }
 

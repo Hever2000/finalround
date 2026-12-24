@@ -19,7 +19,7 @@ export function Toaster() {
       role="status"
       className="pointer-events-none fixed inset-x-4 bottom-[calc(var(--nav-height)+var(--mini-height)+env(safe-area-inset-bottom)+0.75rem)] z-40 flex justify-center lg:bottom-24"
     >
-      {message && <p className="rounded-md bg-action px-4 py-2.5 text-sm font-medium text-on-action">{message}</p>}
+      {message && <p key={message} className="toast rounded-md bg-action px-4 py-2.5 text-sm font-medium text-on-action">{message}</p>}
     </div>
   );
 }

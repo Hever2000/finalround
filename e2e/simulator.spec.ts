@@ -41,11 +41,10 @@ async function setTime(page: Page, label: string, value: string) {
   await field.press('Enter');
 }
 
-async function configure(page: Page, { duration = '5', fade = '2', rest = '2' } = {}) {
-  await page.getByRole('link', { name: 'Simulador' }).click();
+async function configure(page: Page, { duration = '5', rest = '2' } = {}) {
+  await page.getByRole('link', { name: 'Finales' }).click();
   await setTime(page, 'Duración', duration);
   await button(page, 'Aplicar duración a todos').click();
-  await setTime(page, 'Fade-out', fade);
   await setTime(page, 'Descanso entre bailes', rest);
   await button(page, 'Elegir todas al azar').click();
 }
@@ -116,8 +115,8 @@ test('final completa: audio exacto, descansos mudos, canción corta y limpieza a
     ...starts.slice(1, 4).map((at): [number, number] => [at, at + 0.01]),
     // Última muestra de cada baile.
     ...starts.slice(0, 4).map((at): [number, number] => [at + 5 - edge, at + 5]),
-    // Fade del primer baile: de 3 a 5 s.
-    [2.5, 3], [3, 3.5], [3.5, 4], [4, 4.5], [4.5, 5],
+    // El fade fijo de 5 s ocupa todo el primer baile.
+    [0, 0.5], [2.5, 3], [3, 3.5], [3.5, 4], [4, 4.5], [4.5, 5],
   ]);
   const [songs, rests, onsets, lastSamples, fade] = [
     windows.slice(0, 5), windows.slice(5, 9), windows.slice(9, 12), windows.slice(12, 16), windows.slice(16),
@@ -132,9 +131,10 @@ test('final completa: audio exacto, descansos mudos, canción corta y limpieza a
   for (const { peak } of onsets) expect(peak).toBeGreaterThan(0.1);
   const peaks = fade.map(({ peak }) => peak);
   expect(peaks[0]).toBeCloseTo(4000 / 32_768, 2);
-  // La curva arranca en 1: la primera ventana del fade casi no baja.
-  for (let i = 2; i < peaks.length; i += 1) expect(peaks[i]!).toBeLessThan(peaks[i - 1]!);
-  expect(peaks[4]!).toBeLessThan(0.06);
+  // A mitad del fade, igual potencia: -3 dB.
+  expect(peaks[1]).toBeCloseTo((4000 / 32_768) * Math.SQRT1_2, 2);
+  for (let i = 1; i < peaks.length; i += 1) expect(peaks[i]!).toBeLessThan(peaks[i - 1]!);
+  expect(peaks[5]!).toBeLessThan(0.06);
   // La canción de 3 s no se rellena ni se repite.
   expect(frames / 44_100 - 28).toBeGreaterThan(2.9);
   expect(frames / 44_100 - 28).toBeLessThan(3.2);
@@ -183,7 +183,7 @@ test('pausar, saltar, volver, navegar y cancelar; la biblioteca recupera su velo
   // Se puede recorrer la app; la barra reemplaza al mini reproductor.
   await page.getByRole('link', { name: 'Mi música' }).click();
   await expect(page.getByRole('region', { name: 'Reproductor' })).toHaveCount(0);
-  const bar = page.getByRole('region', { name: 'Simulador' });
+  const bar = page.getByRole('region', { name: 'Finales' });
   await expect(bar).toContainText('Cha-Cha-Cha');
   await expectAdvancing(page);
   await page.getByRole('link', { name: /^Samba/ }).click();
@@ -197,7 +197,7 @@ test('pausar, saltar, volver, navegar y cancelar; la biblioteca recupera su velo
   await expect(page.getByTestId('remaining')).toBeVisible();
   await button(page, 'Cancelar simulación').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancelar simulación' }).click();
-  await expect(heading(page)).toHaveText('Simulador');
+  await expect(heading(page)).toHaveText('Finales');
   await expect.poll(() => tempParts(page)).toBe(0);
   await expect(page.getByRole('region', { name: 'Reproductor' })).toContainText('Tema samba');
   await expect.poll(() => page.evaluate(() => document.querySelector('audio')!.playbackRate)).toBe(0.99);
@@ -248,12 +248,71 @@ test('sin descanso, configuración guardada y uso sin conexión', async ({ page,
   await button(page, 'Más acciones para Tema rumba').click();
   await button(page, 'Eliminar canción').click();
   await button(page, 'Eliminar').click();
-  await page.getByRole('link', { name: 'Simulador' }).click();
+  await page.getByRole('link', { name: 'Finales' }).click();
   await button(page, 'Cargar «Sin pausas»').click();
   await expect(page.getByTestId('slot-rumba')).toContainText('Sin canciones');
   await expect(button(page, 'Iniciar simulación')).toBeDisabled();
   await button(page, 'Rumba: importar canciones').click();
   await expect(page.getByLabel('Baile', { exact: true })).toHaveValue('rumba');
+});
+
+test('sonido del descanso: aplausos, una canción propia sin baile y una que se eliminó', async ({ page }) => {
+  await seedLatin(page);
+  await page.getByRole('link', { name: 'Finales' }).click();
+  await expect(page.getByLabel('Descanso entre bailes', { exact: true })).toHaveValue('0:10');
+  await configure(page, { rest: '4' });
+  const sound = page.getByTestId('rest-sound');
+  await expect(sound).toContainText('Silencio');
+  await sound.click();
+  await button(page, 'Aplausos').click();
+  await expect(sound).toContainText('Aplausos');
+  // El sonido no cambia el largo de la final.
+  await expect(page.getByTestId('total-time')).toHaveText('0:39');
+  await start(page);
+  // Descansos de 5 a 9 y de 14 a 18: suenan, bajan y terminan en cero.
+  const edge = 1 / 44_100;
+  const applause = await analyze(page, [[6.5, 7], [15.5, 16], [8.9, 9], [9 - edge, 9], [9.05, 10.05]]);
+  const [first, second, tail, last, next] = applause.windows;
+  expect(first!.peak).toBeGreaterThan(0.3);
+  expect(second!.peak).toBe(first!.peak);
+  expect(tail!.peak).toBeLessThan(first!.peak / 3);
+  expect(last!.peak).toBe(0);
+  expect(Math.abs(next!.frequency - 400)).toBeLessThan(3);
+  await button(page, 'Cancelar simulación').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar simulación' }).click();
+
+  // Importar desde el mismo panel, sin baile: al terminar ya se puede elegir.
+  await sound.click();
+  await button(page, 'Importar canciones').click();
+  await importFiles(page, [wav('Mi espera.wav', 1, 700)]);
+  await closeSummary(page);
+  await page.getByRole('dialog').getByRole('button', { name: /Mi espera/ }).click();
+  await expect(sound).toContainText('Mi espera');
+  await start(page);
+  const own = await analyze(page, [[5.05, 5.95], [6.1, 9], [14.05, 14.95]]);
+  expect(Math.abs(own.windows[0]!.frequency - 700)).toBeLessThan(5);
+  expect(own.windows[1]!.peak).toBe(0);
+  expect(Math.abs(own.windows[2]!.frequency - 700)).toBeLessThan(5);
+  await button(page, 'Cancelar simulación').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar simulación' }).click();
+
+  // Si se elimina, lo avisa y la final se prepara igual, en silencio.
+  await page.getByRole('link', { name: 'Mi música' }).click();
+  await page.getByRole('link', { name: /^Todas/ }).click();
+  await button(page, 'Más acciones para Mi espera').click();
+  await button(page, 'Eliminar canción').click();
+  await button(page, 'Eliminar').click();
+  await page.getByRole('link', { name: 'Finales' }).click();
+  await expect(page.getByText('La canción elegida ya no está: el descanso va a ser en silencio.')).toBeVisible();
+  await start(page);
+  await expect(page.getByText(/No se pudo leer el sonido del descanso/)).toBeVisible();
+  expect((await analyze(page, [[5, 9]])).windows[0]!.peak).toBe(0);
+  await button(page, 'Cancelar simulación').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar simulación' }).click();
+
+  await setTime(page, 'Descanso entre bailes', '0');
+  await expect(sound).toHaveCount(0);
+  await expect(page.getByText('Con el descanso en 0:00 no hay sonido entre bailes.')).toBeVisible();
 });
 
 test('ni la pantalla vacía ni un título largo desbordan el ancho del teléfono', async ({ page }) => {
@@ -319,11 +378,10 @@ test('final completa de Standard, con el borrador recuperado después de recarga
     await importFiles(page, [wav(`Tema ${dance}.wav`, 8, 300 + index * 100)], dance);
     await closeSummary(page);
   }
-  await page.getByRole('link', { name: 'Simulador' }).click();
+  await page.getByRole('link', { name: 'Finales' }).click();
   await button(page, 'Standard').click();
   await setTime(page, 'Duración', '5');
   await button(page, 'Aplicar duración a todos').click();
-  await setTime(page, 'Fade-out', '1');
   await setTime(page, 'Descanso entre bailes', '1');
   await button(page, 'Elegir todas al azar').click();
   await expect(page.getByTestId('total-time')).toHaveText('0:29');
@@ -332,7 +390,6 @@ test('final completa de Standard, con el borrador recuperado después de recarga
   await expect(button(page, 'Standard')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('total-time')).toHaveText('0:29');
   await expect(page.getByTestId('slot-tango')).toContainText('Tema Tango');
-  await expect(page.getByLabel('Fade-out', { exact: true })).toHaveValue('0:01');
 
   await start(page);
   const starts = [0, 6, 12, 18, 24];

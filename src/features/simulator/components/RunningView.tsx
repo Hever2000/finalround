@@ -17,6 +17,7 @@ export function RunningView() {
   const [confirming, setConfirming] = useState(false);
   const waitingForTap = useSimulation((state) => state.phase === 'ready');
   const mono = useSimulation((state) => state.mono);
+  const restSoundFailed = useSimulation((state) => state.restSoundFailed);
   const songs = useSimulation((state) => state.songs);
   const position = useSimulationPosition();
   if (!position) return null;
@@ -81,6 +82,7 @@ export function RunningView() {
         )}
       </div>
       {mono && <p className="mt-4 text-sm text-muted">{t('simulator.mono')}</p>}
+      {restSoundFailed && <p className="mt-4 text-sm text-muted">{t('simulator.restSoundFailed')}</p>}
       <Button variant="plain" className="mt-6 -ml-4 text-muted" onClick={() => setConfirming(true)}>
         {t('simulator.cancel')}
       </Button>

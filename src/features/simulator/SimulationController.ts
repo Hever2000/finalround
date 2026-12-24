@@ -2,6 +2,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AudioEngine, AudioSession, AudioSource, NowPlaying, PlaybackFailure, PlaybackSnapshot } from '@/core/audio';
 import { RenderError, type RenderFailure, type RenderProgress, type RenderRequest, type RenderedSimulation } from '@/core/render';
 import type { DanceId } from '@/domain/dances';
+import type { RestSound } from '@/domain/simulation';
 import { positionAt, previousTarget, skipTarget, type Timeline } from '@/domain/timeline';
 
 export interface SimulationSong {
@@ -17,6 +18,7 @@ export interface SimulationPlan {
   songs: readonly SimulationSong[];
   fadeSec: number;
   restSec: number;
+  restSound: RestSound;
 }
 
 export type SimulationFailure = RenderFailure | { kind: 'playback' };
@@ -31,6 +33,8 @@ export interface SimulationState {
   playing: boolean;
   /** Se preparó en mono por falta de espacio. */
   mono: boolean;
+  /** No se pudo leer el sonido elegido para el descanso. */
+  restSoundFailed: boolean;
   failure: SimulationFailure | null;
 }
 
@@ -54,6 +58,7 @@ const INITIAL: SimulationState = {
   currentTime: 0,
   playing: false,
   mono: false,
+  restSoundFailed: false,
   failure: null,
 };
 
@@ -149,7 +154,8 @@ export class SimulationController {
     this.render = render;
     this.source = this.deps.engine.createSource(render.blob);
     this.announcedSegment = -1;
-    this.store.setState({ phase: 'running', timeline: render.timeline, mono: render.channels === 1 });
+    const { timeline, channels, restSoundFailed } = render;
+    this.store.setState({ phase: 'running', timeline, mono: channels === 1, restSoundFailed });
     this.session?.load(this.source, { autoplay: true });
   }
 

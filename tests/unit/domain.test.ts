@@ -4,6 +4,7 @@ import type { Collection } from '@/domain/collection';
 import { DANCES, dancesOf } from '@/domain/dances';
 import { formatBytes, formatTime } from '@/domain/format';
 import { searchTracks, tracksOfCollection, unclassifiedTracks } from '@/domain/library';
+import { logoImage, logoUrl } from '@/domain/logos';
 import { resolveLanguage } from '@/domain/settings';
 import { makeTrack } from '../helpers/tracks';
 
@@ -17,9 +18,11 @@ describe('bailes', () => {
     expect(dancesOf('standard')).toHaveLength(5);
   });
   it('cada uno, y la canción sin baile, tiene su logo para la app y para la pantalla de bloqueo', () => {
-    for (const name of [...DANCES.map(({ id }) => id), 'song']) {
-      for (const extension of ['svg', 'png']) {
-        expect(existsSync(new URL(`../../public/logos/${name}.${extension}`, import.meta.url)), `${name}.${extension}`).toBe(true);
+    for (const id of [...DANCES.map((dance) => dance.id), null]) {
+      const { src, type } = logoImage(id);
+      expect(type).toBe(src.endsWith('.jpg') ? 'image/jpeg' : 'image/png');
+      for (const path of [src, logoUrl(id)]) {
+        expect(existsSync(new URL(`../../public${path}`, import.meta.url)), path).toBe(true);
       }
     }
   });

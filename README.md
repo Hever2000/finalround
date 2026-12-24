@@ -17,9 +17,11 @@ Las que ya tenías sin ordenar se agregan desde la pantalla de cada baile, o tod
 
 ## Simulador de finales
 
-Elegí Latin o Standard, una canción por baile (a mano o al azar) y los tiempos: duración, fade-out y descanso. Podés cambiar el orden y guardar la configuración.
+Elegí Latin o Standard, una canción por baile (a mano o al azar), la duración y el descanso. Podés cambiar el orden y guardar la configuración. En la app está en **Finales**.
 
-Al iniciar, la app prepara un único audio con toda la final. Por eso hay una espera breve y hace falta espacio libre temporal: unos 100 MB para cinco bailes de 1:30 con descansos de 30 s. Se borra al terminar.
+En el descanso podés dejar silencio, aplausos o una canción tuya. Cada baile termina con un fade-out de 5 s.
+
+Al iniciar, la app prepara un único audio con toda la final. Por eso hay una espera breve y hace falta espacio libre temporal: unos 100 MB para cinco bailes de 1:30 con descansos de 10 s. Se borra al terminar.
 
 ## Analizador de BPM
 
@@ -30,7 +32,7 @@ El resultado es un solo número entero, el BPM de baile: compases por minuto. Se
 ## Requisitos
 
 - Node 20.19 o superior.
-- Google Chrome, solo para las pruebas e2e y para regenerar los iconos y los logos.
+- Google Chrome, solo para las pruebas e2e y para regenerar las imágenes.
 
 ## Desarrollo
 
@@ -57,7 +59,7 @@ npm run preview
 | `npm test` | Pruebas unitarias y de integración |
 | `npm run e2e` | Playwright con Chrome sobre `dist/`. Corré `npm run build` antes |
 
-`npm run icons`, `npm run logos` y `npm run fixtures` regeneran los iconos, los logos de los bailes y el MP3 de prueba. `npm run licenses` actualiza `public/third-party-licenses.txt`: corrélo al cambiar una dependencia.
+`npm run images -- <carpeta>` recorta el icono de la app y las imágenes de los bailes a partir de los originales, que no están en el repo. `npm run logos` y `npm run fixtures` regeneran los dos logos dibujados y el MP3 de prueba. `npm run licenses` actualiza `public/third-party-licenses.txt`: corrélo al cambiar una dependencia.
 
 ## Despliegue en Cloudflare Pages
 

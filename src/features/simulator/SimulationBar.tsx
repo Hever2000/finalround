@@ -19,7 +19,7 @@ export function SimulationBar() {
       aria-label={t('simulator.title')}
       className="flex h-(--mini-height) items-center gap-1 border-t border-line bg-surface pr-2 pl-4"
     >
-      <Link to="/simulator" aria-label={`${t('simulator.open')}: ${title}`} className="flex h-full min-w-0 flex-1 items-center gap-3">
+      <Link to="/simulator" viewTransition aria-label={`${t('simulator.open')}: ${title}`} className="flex h-full min-w-0 flex-1 items-center gap-3">
         <DanceLogo danceId={position ? shownDance(position) : null} className="size-11" />
         <span className="min-w-0">
           <span className="block truncate text-[0.9375rem] font-semibold">{title}</span>

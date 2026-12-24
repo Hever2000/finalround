@@ -14,6 +14,7 @@ import { CSS } from '@dnd-kit/utilities';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GripIcon } from './icons';
+import { useEntrance } from './useEntrance';
 
 export interface SortableEntry {
   id: string;
@@ -29,6 +30,7 @@ interface SortableListProps<T extends SortableEntry> {
 
 export function SortableList<T extends SortableEntry>({ entries, onMove, children }: SortableListProps<T>) {
   const { t } = useTranslation();
+  const entrance = useEntrance();
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -59,7 +61,7 @@ export function SortableList<T extends SortableEntry>({ entries, onMove, childre
       accessibility={{ announcements, screenReaderInstructions: { draggable: t('sortable.instructions') } }}
     >
       <SortableContext items={entries.map((entry) => entry.id)} strategy={verticalListSortingStrategy}>
-        <ul>
+        <ul className={entrance}>
           {entries.map((entry, index) => (
             <SortableRow key={entry.id} entry={entry}>
               {(handle) => children(entry, handle, index)}

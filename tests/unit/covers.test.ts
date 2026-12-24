@@ -156,6 +156,6 @@ it('actualizar desde la versión 2 conserva temas, BPM, audio y cola, y deja las
   expect(await current.collections.toArray()).toEqual([folder]);
   expect(await current.playerState.toArray()).toEqual([queue]);
   expect(await current.covers.count()).toBe(0);
-  expect(current.verno).toBe(3);
+  expect(current.verno).toBe(4);
   await current.delete();
 });
