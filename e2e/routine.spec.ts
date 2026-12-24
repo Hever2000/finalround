@@ -301,6 +301,8 @@ test('una rutina entera pasa sola de una actividad a la otra y queda en el histo
   // El tiempo restante sale del audio: en pausa no avanza.
   await expectAdvancing(page);
   await button(page, 'Pausar').click();
+  // El texto se actualiza con el evento `pause`, que llega después del toque.
+  await expect(button(page, 'Reanudar')).toBeVisible();
   expect(await audioPaused(page)).toBe(true);
   const [frozen, left] = [await audioTime(page), await page.getByTestId('remaining').innerText()];
   await page.waitForTimeout(1200);
@@ -521,6 +523,7 @@ test('una final guardada a la que se le borró una canción se completa desde la
   await button(page, 'Guardar configuración').click();
   await page.getByLabel('Nombre', { exact: true }).fill('Copa');
   await button(page, 'Guardar').click();
+  await expect(dialog(page)).toHaveCount(0);
   await setTime(page, 'Descanso entre bailes', '30');
   await newRoutine(page);
   await dance(page, 'Samba').click();
@@ -536,6 +539,8 @@ test('una final guardada a la que se le borró una canción se completa desde la
   await button(page, 'Más acciones para Tema Jive').click();
   await button(page, 'Eliminar canción').click();
   await button(page, 'Eliminar').click();
+  // Recargar antes de que termine el borrado lo cancela.
+  await expect(page.getByText('Canción eliminada')).toBeVisible();
   await page.goto('/training/routine');
   await expect(page.getByRole('alert')).toContainText('Final: falta elegir 1 canción.');
   await row(page, 'final-1').getByRole('button', { name: /Final/ }).last().click();

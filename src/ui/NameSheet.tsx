@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from './Button';
 import { TextField } from './Field';
@@ -18,10 +18,13 @@ export function NameSheet({ title, submitLabel, initialName = '', onSubmit, onCl
   const formId = useId();
   const [name, setName] = useState(initialName);
   const [failed, setFailed] = useState(false);
+  // Sin esto, un doble toque o un segundo Enter mientras se guarda crea dos iguales.
+  const saving = useRef(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || saving.current) return;
+    saving.current = true;
     setFailed(false);
     try {
       await onSubmit(name.trim());
@@ -29,6 +32,8 @@ export function NameSheet({ title, submitLabel, initialName = '', onSubmit, onCl
     } catch {
       // Acá adentro: un aviso general quedaría tapado por el panel.
       setFailed(true);
+    } finally {
+      saving.current = false;
     }
   };
 
