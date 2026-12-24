@@ -5,23 +5,23 @@ import { formatTime } from '@/domain/format';
 import {
   DEFAULT_DURATION_SEC,
   DURATION_LIMITS,
-  FADE_SEC,
   REST_LIMITS,
   applyDurationToAll,
   isRestTrackMissing,
+  planSimulation,
   resolveSlots,
-  totalSeconds,
-  type ResolvedSlot,
+  setupSeconds,
 } from '@/domain/simulation';
 import type { Track } from '@/domain/track';
 import { useLibrary } from '@/features/library';
+import { useBackTo } from '@/ui/backTo';
 import { Button } from '@/ui/Button';
+import { DurationField } from '@/ui/DurationField';
 import { AlertIcon, ForwardIcon, PlayIcon } from '@/ui/icons';
 import { PageHeader, SectionTitle } from '@/ui/Page';
 import { Segmented } from '@/ui/Segmented';
-import { simulation, useSimulation } from '../simulation';
+import { simulation, useRoutineInTheWay, useSimulation } from '../simulation';
 import { selectDiscipline, updateSetup, useSetupStore } from '../setupStore';
-import { DurationField } from './DurationField';
 import { RestSoundSheet } from './RestSoundSheet';
 import { SavedSetups } from './SavedSetups';
 import { SlotList } from './SlotList';
@@ -30,18 +30,19 @@ export function SetupView() {
   const { t } = useTranslation();
   const setup = useSetupStore((state) => state.drafts[state.discipline]);
   const library = useLibrary();
+  const backTo = useBackTo('/training');
   if (!library) return null;
   const slots = resolveSlots(setup, library.tracks);
 
   return (
     <>
-      <PageHeader title={t('simulator.title')} actions={<DisciplineSwitch />} />
+      <PageHeader title={t('simulator.title')} backTo={backTo} actions={<DisciplineSwitch />} />
       <FailureNotice />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <SlotList setup={setup} slots={slots} tracks={library.tracks} />
         <div className="space-y-8">
           <Timing tracks={library.tracks} />
-          <StartPanel slots={slots} />
+          <StartPanel tracks={library.tracks} />
           <SavedSetups setup={setup} />
         </div>
       </div>
@@ -129,34 +130,30 @@ function RestSoundField({ tracks }: { tracks: readonly Track[] }) {
   );
 }
 
-function StartPanel({ slots }: { slots: readonly ResolvedSlot[] }) {
+function StartPanel({ tracks }: { tracks: readonly Track[] }) {
   const { t } = useTranslation();
-  const { restSec, restSound } = useSetupStore((state) => state.drafts[state.discipline]);
-  const songs = slots.flatMap(({ track, danceId, durationSec, playsSec }) =>
-    track ? [{ trackId: track.id, danceId, title: track.title, artist: track.artist, durationSec, playsSec }] : [],
-  );
-  const pending = slots.length - songs.length;
-  const total = totalSeconds(
-    slots.map((slot) => slot.playsSec),
-    restSec,
-  );
+  const setup = useSetupStore((state) => state.drafts[state.discipline]);
+  const plan = planSimulation(setup, tracks);
+  const pending = setup.slots.length - plan.songs.length;
+  const busy = useRoutineInTheWay();
   return (
     <section>
       <p className="flex items-baseline justify-between">
         <span className="text-muted">{t('simulator.total')}</span>
         <span className="tabular font-display text-3xl font-bold" data-testid="total-time">
-          {formatTime(Math.round(total))}
+          {formatTime(Math.round(setupSeconds(setup, tracks)))}
         </span>
       </p>
       <Button
         className="mt-3 w-full"
         icon={<PlayIcon />}
-        disabled={pending > 0}
-        onClick={() => simulation.start({ songs, fadeSec: FADE_SEC, restSec, restSound })}
+        disabled={pending > 0 || busy}
+        onClick={() => simulation.start(plan)}
       >
         {t('simulator.start')}
       </Button>
       {pending > 0 && <p className="mt-2 text-sm text-muted">{t('simulator.pending', { count: pending })}</p>}
+      {busy && <p className="mt-2 text-sm text-muted">{t('simulator.routineRunning')}</p>}
     </section>
   );
 }

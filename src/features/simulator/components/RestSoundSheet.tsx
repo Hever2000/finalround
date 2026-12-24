@@ -3,7 +3,8 @@ import { BUILTIN_SOUNDS, SILENCE, type RestSound } from '@/domain/restSound';
 import type { Track } from '@/domain/track';
 import { openImport } from '@/features/library';
 import { Button } from '@/ui/Button';
-import { CheckIcon, ImportIcon } from '@/ui/icons';
+import { Choice } from '@/ui/Choice';
+import { ImportIcon } from '@/ui/icons';
 import { Sheet } from '@/ui/Sheet';
 import { updateSetup } from '../setupStore';
 import { TrackChoices } from './TrackChoices';
@@ -48,19 +49,5 @@ export function RestSoundSheet({ value, tracks, onClose }: RestSoundSheetProps) 
         />
       )}
     </Sheet>
-  );
-}
-
-function Choice({ text, selected, onPick }: { text: string; selected: boolean; onPick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      onClick={onPick}
-      className={`-mx-2 flex min-h-12 w-[calc(100%+1rem)] items-center gap-3 rounded-md px-2 text-left font-medium hover:bg-raised ${selected ? 'bg-raised' : ''}`}
-    >
-      <span className="flex-1">{text}</span>
-      {selected && <CheckIcon className="size-5 shrink-0" />}
-    </button>
   );
 }

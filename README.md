@@ -17,11 +17,19 @@ Las que ya tenías sin ordenar se agregan desde la pantalla de cada baile, o tod
 
 ## Simulador de finales
 
-Elegí Latin o Standard, una canción por baile (a mano o al azar), la duración y el descanso. Podés cambiar el orden y guardar la configuración. En la app está en **Finales**.
+Elegí Latin o Standard, una canción por baile (a mano o al azar), la duración y el descanso. Podés cambiar el orden y guardar la configuración. En la app está en **Entrenar → Finales**.
 
 En el descanso podés dejar silencio, aplausos o una canción tuya. Cada baile termina con un fade-out de 5 s.
 
 Al iniciar, la app prepara un único audio con toda la final. Por eso hay una espera breve y hace falta espacio libre temporal: unos 100 MB para cinco bailes de 1:30 con descansos de 10 s. Se borra al terminar.
+
+## Rutinas de entrenamiento
+
+En **Entrenar → Crear rutina** elegís cuánto tiempo tenés (desde 15 minutos, de a 15), los ritmos, hasta tres finales y un calentamiento opcional. La app descuenta las finales y el calentamiento, y reparte el resto por igual entre los ritmos. Antes de empezar podés cambiar los tiempos, ordenar las actividades y guardar la rutina.
+
+La música pasa sola de una actividad a la otra. Las canciones de cada ritmo se eligen al azar de tu biblioteca y se repiten solo si no alcanzan. Las finales usan la configuración de **Finales**: la rutina guarda su propia copia.
+
+Al terminar, el entrenamiento queda en **Entrenar → Historial**, con el tiempo de cada baile. Se guarda aunque termines antes, si sonó al menos un minuto.
 
 ## Analizador de BPM
 
@@ -88,7 +96,7 @@ La app necesita HTTPS para instalarse y funcionar sin conexión.
 ## Instalación en el teléfono
 
 - **iPhone y iPad:** abrí el sitio en Safari, tocá Compartir y elegí «Agregar a inicio». Hacelo **antes** de importar música: Safari y la app instalada pueden no compartir la biblioteca.
-- **Android:** en Chrome, usá el botón de Configuración o «Instalar app» en el menú.
+- **Android:** en Chrome, usá el botón de Ajustes (tocá tu perfil, a la izquierda del título) o «Instalar app» en el menú.
 
 ## Limitaciones
 

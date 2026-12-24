@@ -2,20 +2,21 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getDance } from '@/domain/dances';
 import { formatTime } from '@/domain/format';
-import type { Timeline } from '@/domain/timeline';
 import { Button, IconButton } from '@/ui/Button';
 import { DanceLogo } from '@/ui/DanceLogo';
 import { NextIcon, PlayIcon, PreviousIcon } from '@/ui/icons';
+import { SegmentedProgress } from '@/ui/SegmentedProgress';
 import { ConfirmSheet } from '@/ui/Sheet';
+import { TogglePlayback } from '@/ui/TogglePlayback';
 import { simulation, useSimulation } from '../simulation';
 import type { SimulationSong } from '../SimulationController';
 import { shownDance, useSimulationPosition } from '../useSimulationPosition';
-import { TogglePlayback } from './TogglePlayback';
 
 export function RunningView() {
   const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
   const waitingForTap = useSimulation((state) => state.phase === 'ready');
+  const playing = useSimulation((state) => state.playing);
   const mono = useSimulation((state) => state.mono);
   const restSoundFailed = useSimulation((state) => state.restSoundFailed);
   const songs = useSimulation((state) => state.songs);
@@ -44,7 +45,14 @@ export function RunningView() {
         </span>
       </p>
 
-      <Progress timeline={position.timeline} songs={songs} currentTime={position.currentTime} />
+      <SegmentedProgress
+        label={t('simulator.overall')}
+        segments={position.timeline.segments.map(({ kind, dance, startFrame, endFrame }) => ({
+          seconds: (endFrame - startFrame) / position.timeline.sampleRate,
+          tone: kind === 'rest' ? 'gap' : songs[dance]!.danceId,
+        }))}
+        currentTime={position.currentTime}
+      />
 
       {waitingForTap ? (
         <div className="mt-6">
@@ -60,7 +68,7 @@ export function RunningView() {
           <IconButton label={t('simulator.previousDance')} onClick={() => simulation.previous()}>
             <PreviousIcon className="size-7" />
           </IconButton>
-          <TogglePlayback large />
+          <TogglePlayback large playing={playing} onToggle={() => simulation.toggle()} />
           <IconButton label={t('simulator.skipDance')} disabled={!next} onClick={() => simulation.skip()}>
             <NextIcon className="size-7" />
           </IconButton>
@@ -101,54 +109,3 @@ export function RunningView() {
 }
 
 const songLine = ({ title, artist }: SimulationSong) => (artist ? `${title} · ${artist}` : title);
-
-interface ProgressProps {
-  timeline: Timeline;
-  songs: readonly SimulationSong[];
-  currentTime: number;
-}
-
-/** Un tramo por baile, con ancho proporcional; los descansos son los huecos. */
-function Progress({ timeline, songs, currentTime }: ProgressProps) {
-  const { t } = useTranslation();
-  const total = timeline.totalFrames / timeline.sampleRate;
-  const frame = currentTime * timeline.sampleRate;
-  const elapsedText = formatTime(currentTime);
-  const totalText = formatTime(Math.round(total));
-  return (
-    <div className="mt-4">
-      <div
-        role="progressbar"
-        aria-label={t('simulator.overall')}
-        aria-valuemin={0}
-        aria-valuemax={Math.round(total)}
-        aria-valuenow={Math.floor(currentTime)}
-        aria-valuetext={t('player.progressValue', { current: elapsedText, total: totalText })}
-        className="flex h-1.5 gap-0.5"
-      >
-        {timeline.segments.map((segment) => {
-          const length = segment.endFrame - segment.startFrame;
-          const filled = Math.max(0, Math.min(1, (frame - segment.startFrame) / length));
-          return (
-            <span
-              key={segment.startFrame}
-              className={`overflow-hidden rounded-full ${segment.kind === 'dance' ? 'bg-line' : ''}`}
-              style={{ flex: `${length} 1 0` }}
-            >
-              {segment.kind === 'dance' && (
-                <span
-                  className={`block h-full origin-left ${getDance(songs[segment.dance]!.danceId).discipline === 'latin' ? 'bg-latin' : 'bg-standard'}`}
-                  style={{ transform: `scaleX(${filled})` }}
-                />
-              )}
-            </span>
-          );
-        })}
-      </div>
-      <div className="tabular mt-1.5 flex justify-between text-xs text-muted">
-        <span>{elapsedText}</span>
-        <span>{totalText}</span>
-      </div>
-    </div>
-  );
-}

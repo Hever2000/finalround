@@ -47,7 +47,9 @@ describe('configuración', () => {
   });
 
   it('interpreta tiempos escritos', () => {
-    expect(['1:30', '90', ' 0:05 ', '', 'abc', '1:'].map(parseTime)).toEqual([90, 90, 5, null, null, null]);
+    expect(['1:30', '90', ' 0:05 ', '', 'abc', '1:'].map((text) => parseTime(text))).toEqual([90, 90, 5, null, null, null]);
+    // Desde una hora, y con un número solo que son minutos.
+    expect(['1:05:00', '25', '25:30', '1:2:3:4'].map((text) => parseTime(text, 60))).toEqual([3900, 1500, 1530, null]);
   });
 
   it('avisa si la canción es corta, se eliminó o cambió de baile', () => {

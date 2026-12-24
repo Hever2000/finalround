@@ -1,4 +1,4 @@
-export type SessionOwner = 'library' | 'simulation';
+export type SessionOwner = 'library' | 'simulation' | 'routine';
 
 export type PlaybackFailure =
   /** El navegador exige un toque antes de sonar. */
@@ -90,6 +90,9 @@ export interface AudioSession {
 export interface AudioEngine {
   /** Toma el elemento; la sesión activa, si hay, queda suspendida. */
   acquire(owner: SessionOwner, callbacks: SessionCallbacks): AudioSession;
+  /** Quién tiene el elemento ahora. */
+  readonly activeOwner: SessionOwner | null;
+  onOwnerChange(listener: () => void): () => void;
   createSource(blob: Blob): AudioSource;
   /** Pausa lo que esté sonando, sea cual sea la sesión, sin quitarle el elemento. */
   pauseActive(): void;

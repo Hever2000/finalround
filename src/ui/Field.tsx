@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 
 const CONTROL = 'min-h-11 w-full rounded-md border border-line bg-bg px-3 text-base text-text';
 
@@ -19,6 +19,15 @@ export function TextField({ label, ...props }: InputHTMLAttributes<HTMLInputElem
   return (
     <Labelled id={id} label={label}>
       <input type="text" autoComplete="off" {...props} id={id} className={CONTROL} />
+    </Labelled>
+  );
+}
+
+export function TextAreaField({ label, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string }) {
+  const id = useId();
+  return (
+    <Labelled id={id} label={label}>
+      <textarea rows={3} {...props} id={id} className={`${CONTROL} block resize-none py-2`} />
     </Labelled>
   );
 }

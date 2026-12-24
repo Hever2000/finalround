@@ -113,10 +113,10 @@ test('una biblioteca de la versión anterior se conserva entera, y recibe sus ta
 
 test('los logos de Inicio son cuadrados en cualquier ancho', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('main').locator('img')).toHaveCount(10);
+  await expect(page.getByRole('main').getByRole('listitem').locator('img')).toHaveCount(10);
   for (const width of [340, 640, 1024, 1100, 1400]) {
     await page.setViewportSize({ width, height: 800 });
-    const sizes = await page.getByRole('main').locator('img').evaluateAll((images) => images.map((image) => [image.clientWidth, image.clientHeight]));
+    const sizes = await page.getByRole('main').getByRole('listitem').locator('img').evaluateAll((images) => images.map((image) => [image.clientWidth, image.clientHeight]));
     expect(sizes).toHaveLength(10);
     for (const [w, h] of sizes) expect(Math.abs(w! - h!), `${width}px: ${w}x${h}`).toBeLessThanOrEqual(1);
   }

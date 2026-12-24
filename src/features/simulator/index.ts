@@ -1,7 +1,9 @@
 import { restoreDrafts } from './setupStore';
 
+export { SongPicker } from './components/SongPicker';
 export { SimulationBar } from './SimulationBar';
-export { useSimulationActive } from './simulation';
+export { describeFinal, useSimulationActive } from './simulation';
+export { restoreDrafts, selectDiscipline, useSetupStore } from './setupStore';
 
 /** La pantalla se descarga al entrar, con el borrador ya recuperado. */
 export async function loadSimulatorPage() {

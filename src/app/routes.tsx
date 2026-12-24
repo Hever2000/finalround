@@ -3,6 +3,7 @@ import { loadBpmPage } from '@/features/bpm';
 import { HomePage } from '@/features/home';
 import { AllTracksPage, CollectionPage, DancePage, FavoritesPage, LibraryPage, UnclassifiedPage } from '@/features/library';
 import { PlayerPage } from '@/features/player';
+import { routineRoutes } from '@/features/routine';
 import { SettingsPage } from '@/features/settings';
 import { loadSimulatorPage } from '@/features/simulator';
 import { AppShell } from './AppShell';
@@ -24,6 +25,7 @@ export const router = createBrowserRouter([
       { path: '/library/dance/:danceId', element: <DancePage /> },
       { path: '/library/collection/:collectionId', element: <CollectionPage /> },
       { path: '/player', element: <PlayerPage /> },
+      ...routineRoutes,
       { path: '/simulator', lazy: loadSimulatorPage },
       { path: '/bpm', lazy: loadBpmPage },
       { path: '/settings', element: <SettingsPage /> },

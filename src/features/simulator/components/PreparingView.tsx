@@ -10,7 +10,7 @@ export function PreparingView() {
   const label = t('simulator.preparing', { current: song + 1, total: songs.length });
   return (
     <>
-      <PageHeader title={t('simulator.preparingTitle')} />
+      <PageHeader title={t('simulator.preparingTitle')} backTo="/training" />
       <div className="max-w-md">
         <p role="status" className="font-medium">
           {label}

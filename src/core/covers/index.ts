@@ -2,6 +2,8 @@ import { getAudioBlob, listPendingCovers, saveCover, startCover } from '../db';
 import { CoverScanner } from './CoverScanner';
 import { extractCover } from './extractCover';
 
+export { squareImage } from './extractCover';
+
 const PAUSE_MS = 60;
 
 const scanner = new CoverScanner({

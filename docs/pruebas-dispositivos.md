@@ -18,7 +18,7 @@ En **Resultado** anotá «bien» o qué pasó. Repetí la lista en cada entorno:
 | # | Pasos | Esperado | A | B | C | D |
 |---|---|---|---|---|---|---|
 | 1.1 | iPhone: en Safari, Compartir → «Agregar a inicio» | Icono y nombre correctos | — | | — | — |
-| 1.2 | Android: Configuración → «Instalar FinalRound», o el menú de Chrome | Icono y nombre correctos | — | — | — | |
+| 1.2 | Android: perfil → Ajustes → «Instalar FinalRound», o el menú de Chrome | Icono y nombre correctos | — | — | — | |
 | 1.3 | Abrir desde el icono | Pantalla completa, sin barra del navegador ni contenido bajo el notch | — | | — | |
 | 1.4 | iPhone: importar en Safari y mirar la app instalada | Anotar si la biblioteca aparece. No se espera que aparezca | | | — | — |
 
@@ -78,6 +78,23 @@ Latin, bailes de 1:30, descanso de 0:30 y sonido del descanso en Silencio.
 | 4.10 | Repetir con descanso de 0:10 y Aplausos, bloqueado | Se oyen en cada descanso, bajan y terminan justo antes del baile. Anotar si suenan más fuerte que la música | | | | |
 | 4.11 | Igual, con una canción tuya de espera | Suena desde el principio en cada descanso | | | | |
 
+## 4a. Rutina con la pantalla bloqueada
+
+App instalada. Rutina de 30 minutos: calentamiento de 5, dos ritmos con varias canciones cada uno y una final en el medio.
+
+| # | Pasos | Esperado | A | B | C | D |
+|---|---|---|---|---|---|---|
+| 4a.1 | Tocar Comenzar. Anotar cuánto tarda | Empieza sola, o muestra un botón para empezar | | | | |
+| 4a.2 | Bloquear en el calentamiento y no tocar nada durante cinco canciones | La música pasa sola de una a otra. **Es la prueba más importante** | | | | |
+| 4a.3 | Seguir bloqueado hasta que empiece y termine la final | Suenan los cinco bailes, y sigue sola con el ritmo siguiente | | | | |
+| 4a.4 | Escuchar el final de cada actividad | La última canción baja de a poco, sin corte seco | | | | |
+| 4a.5 | Pausar 2 minutos bloqueado y seguir | Retoma en el mismo punto | | | | |
+| 4a.6 | Siguiente desde la pantalla bloqueada | Pasa a la próxima actividad. Anotar si no responde | | | | |
+| 4a.7 | Desbloquear a mitad de un ritmo | Actividad, canción y tiempo restante correctos | | | | |
+| 4a.8 | Dejarla terminar bloqueada | Al abrir: Rutina completa. El historial tiene los tiempos reales | | | | |
+| 4a.9 | Cerrar la app a los 5 minutos de una rutina y abrirla | No retoma, pero el historial tiene lo entrenado | | | | |
+| 4a.10 | Rutina de 60 minutos con tres finales | No se cierra ni se recarga al preparar. Anotar cuánto tarda | | | | |
+
 ## 4b. Animaciones
 
 | # | Pasos | Esperado | A | B | C | D |
@@ -88,6 +105,7 @@ Latin, bailes de 1:30, descanso de 0:30 y sonido del descanso en Silencio.
 | 4b.4 | Volver deslizando desde el borde | Una sola animación, la del sistema | | | | |
 | 4b.5 | Cambiar de pestaña varias veces, rápido | El indicador se desliza y nada se traba | | | | |
 | 4b.6 | Activar «Reducir movimiento» en el sistema y repetir | Todo funciona, sin animaciones | | | | |
+| 4b.7 | Tocar el icono del perfil, elegir una foto de la cámara o de la galería y guardar. Cerrar y volver a abrir la app | El panel entra desde la izquierda. La foto queda derecha y sigue al reabrir | | | | |
 
 ## 5. Sin conexión
 
@@ -119,7 +137,7 @@ Latin, bailes de 1:30, descanso de 0:30 y sonido del descanso en Silencio.
 
 | # | Pasos | Esperado | A | B | C | D |
 |---|---|---|---|---|---|---|
-| 7.1 | Configuración → almacenamiento | Muestra el espacio usado | | | | |
+| 7.1 | Perfil → Ajustes → almacenamiento | Muestra el espacio usado | | | | |
 | 7.2 | Pedir protección del almacenamiento | Se concede, o explica que no | | | | |
 | 7.3 | Importar unos 50 temas | No falla. Anotar el tamaño total | | | | |
 | 7.4 | Reiniciar el teléfono y abrir | La biblioteca sigue | | | | |
