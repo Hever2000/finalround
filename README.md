@@ -1,0 +1,103 @@
+# FinalRound
+
+PWA para entrenar Ballroom (Latin y Standard): tu música ordenada por baile, en tu dispositivo y sin conexión. No usa servidores ni cuentas, y no sube archivos.
+
+Disponible en español, inglés y ruso. Incluye biblioteca, reproductor, simulador de finales y analizador de BPM. **Todavía no se probó en un iPhone ni en un Android reales.**
+
+- [Arquitectura y decisiones técnicas](docs/arquitectura.md)
+- [Limitaciones por plataforma](docs/limitaciones.md)
+- [Lista de pruebas en teléfonos](docs/pruebas-dispositivos.md)
+- [Reglamentos de tempo](docs/reglamentos.md)
+
+## Biblioteca
+
+Cada canción va a un baile, y además puede estar en tus carpetas y playlists. Al importar podés elegir el baile o dejar que lo decida el título: «Samba do Brasil» va a Samba. Si no nombra ningún baile, o nombra más de uno, queda sin baile.
+
+Las que ya tenías sin ordenar se agregan desde la pantalla de cada baile, o todas juntas con «Organizar por título», en Sin clasificar.
+
+## Simulador de finales
+
+Elegí Latin o Standard, una canción por baile (a mano o al azar) y los tiempos: duración, fade-out y descanso. Podés cambiar el orden y guardar la configuración.
+
+Al iniciar, la app prepara un único audio con toda la final. Por eso hay una espera breve y hace falta espacio libre temporal: unos 100 MB para cinco bailes de 1:30 con descansos de 30 s. Se borra al terminar.
+
+## Analizador de BPM
+
+Medí el tempo de una canción, de lo que suena cerca del micrófono o marcándolo a mano. El baile define cómo se cuenta: la app lo toma de la canción o te lo pregunta.
+
+El resultado es un solo número entero, el BPM de baile: compases por minuto. Se compara con WDSF 2026 y WDC. Es una estimación: si no coincide con lo que escuchás, corregilo a mano. El audio se analiza en el dispositivo y el micrófono no graba nada.
+
+## Requisitos
+
+- Node 20.19 o superior.
+- Google Chrome, solo para las pruebas e2e y para regenerar los iconos y los logos.
+
+## Desarrollo
+
+```bash
+git clone https://github.com/Hever2000/finalround.git
+cd finalround
+npm ci
+npm run dev
+```
+
+El service worker no se registra en desarrollo. Para probar la instalación o el modo sin conexión:
+
+```bash
+npm run build
+npm run preview
+```
+
+## Pruebas
+
+| Comando | Qué hace |
+|---|---|
+| `npm run typecheck` | Tipos |
+| `npm run lint` | oxlint |
+| `npm test` | Pruebas unitarias y de integración |
+| `npm run e2e` | Playwright con Chrome sobre `dist/`. Corré `npm run build` antes |
+
+`npm run icons`, `npm run logos` y `npm run fixtures` regeneran los iconos, los logos de los bailes y el MP3 de prueba. `npm run licenses` actualiza `public/third-party-licenses.txt`: corrélo al cambiar una dependencia.
+
+## Despliegue en Cloudflare Pages
+
+Publicada en https://finalround.pages.dev. Cada push a `main` corre lint, pruebas, build y e2e en GitHub Actions (`.github/workflows/ci.yml`). Si todo pasa, publica ese mismo build y comprueba que el sitio lo sirva. Los pull requests se verifican, pero no se publican.
+
+Necesita dos secretos del repositorio, en Settings → Secrets and variables → Actions:
+
+- `CLOUDFLARE_API_TOKEN`: un token con el permiso Account / Cloudflare Pages / Edit.
+- `CLOUDFLARE_ACCOUNT_ID`: el identificador de la cuenta de Cloudflare.
+
+Para publicar a mano, si Actions no está disponible (requiere Node 22.19 o superior y `npx wrangler@4 login`):
+
+```sh
+npm run build
+npx wrangler@4 pages deploy dist --project-name finalround --branch main
+```
+
+**No actives nada en Cloudflare que modifique el HTML**, como la inyección automática de Web Analytics: el service worker verifica `index.html` byte a byte y las actualizaciones dejarían de instalarse.
+
+El proyecto de Pages es de subida directa, y no se puede conectar después a un repositorio: habría que crear otro, con otra dirección, y la biblioteca de cada dispositivo no se muda. Por eso publica Actions y no Cloudflare.
+
+Es un sitio estático, sin Functions. Pages devuelve `index.html` en las rutas que no son archivos, porque no hay un `404.html` en la raíz. No agregues uno: rompería las rutas de la app. Las cabeceras de caché y seguridad están en `public/_headers`.
+
+La app necesita HTTPS para instalarse y funcionar sin conexión.
+
+## Instalación en el teléfono
+
+- **iPhone y iPad:** abrí el sitio en Safari, tocá Compartir y elegí «Agregar a inicio». Hacelo **antes** de importar música: Safari y la app instalada pueden no compartir la biblioteca.
+- **Android:** en Chrome, usá el botón de Configuración o «Instalar app» en el menú.
+
+## Limitaciones
+
+- La música existe solo en el dispositivo. Borrar los datos del navegador o desinstalar la app puede eliminarla. Guardá los archivos originales.
+- No hay copia de seguridad ni sincronización.
+- En iPhone el volumen se maneja solo con los botones del teléfono.
+- La reproducción con la pantalla bloqueada depende del sistema. Todavía falta probarla en un iPhone y en un Android reales.
+- En el simulador, el título en la pantalla bloqueada puede atrasarse si el sistema suspende la app. El audio sigue bien.
+- Si se recarga la app, se pierde la simulación en curso. La configuración sin guardar se conserva.
+- El tempo medido es aproximado.
+- La velocidad se cambia sin cortes con la app a la vista. Falta probarlo en un iPhone real.
+- Solo admite MP3 y WAV sin protección.
+
+El detalle por plataforma está en [docs/limitaciones.md](docs/limitaciones.md).

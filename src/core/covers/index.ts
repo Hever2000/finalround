@@ -1,0 +1,19 @@
+import { getAudioBlob, listPendingCovers, saveCover, startCover } from '../db';
+import { CoverScanner } from './CoverScanner';
+import { extractCover } from './extractCover';
+
+const PAUSE_MS = 60;
+
+const scanner = new CoverScanner({
+  listPending: listPendingCovers,
+  start: startCover,
+  getAudio: getAudioBlob,
+  extract: extractCover,
+  save: saveCover,
+  pause: () => new Promise((resolve) => setTimeout(resolve, PAUSE_MS)),
+});
+
+/** Busca en segundo plano las tapas que falten. Un fallo del almacenamiento la corta; sigue al reabrir. */
+export function scanCovers(): void {
+  void scanner.scan().catch(() => undefined);
+}

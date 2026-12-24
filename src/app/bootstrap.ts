@@ -1,0 +1,36 @@
+import { scanCovers } from '@/core/covers';
+import { onCoversChanged, onTracksAdded, onTracksDeleted, onTracksEdited } from '@/core/db';
+import { initI18n } from '@/core/i18n';
+import { clearAbandonedRenders } from '@/core/render';
+import { listenForInstall, registerServiceWorker } from '@/core/pwa';
+import { player } from '@/features/player';
+import { activeLanguage, initSettings } from '@/features/settings';
+
+/** Conecta los módulos que no se conocen entre sí. `false` si no hay almacenamiento. */
+export async function bootstrap(): Promise<boolean> {
+  listenForInstall();
+  let storageReady = true;
+  try {
+    await initSettings();
+    await player.restore();
+  } catch {
+    storageReady = false;
+  }
+  await initI18n(activeLanguage());
+  // Restos de una simulación que quedó a medias si la app se cerró de golpe.
+  if (storageReady) void clearAbandonedRenders().catch(() => undefined);
+
+  onTracksDeleted((ids) => player.forgetTracks(ids));
+  onTracksEdited((ids) => void player.refreshTracks(ids));
+  onCoversChanged((ids) => void player.refreshTracks(ids));
+  onTracksAdded(scanCovers);
+  if (storageReady) scanCovers();
+  // Al ocultarse, iOS puede cerrar la app sin más avisos.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') player.save();
+  });
+  window.addEventListener('pagehide', () => player.save());
+
+  if (import.meta.env.PROD) registerServiceWorker();
+  return storageReady;
+}

@@ -1,0 +1,115 @@
+# Pruebas en teléfonos reales
+
+Lista para completar a mano. Las pruebas automáticas no cubren nada de esto en un teléfono.
+
+**Antes de empezar:** la app publicada en HTTPS, tres MP3 y un WAV en el teléfono, al menos una canción para cada uno de los cinco bailes de Latin, y otro equipo que reproduzca música.
+
+En **Resultado** anotá «bien» o qué pasó. Repetí la lista en cada entorno:
+
+| Entorno | Modelo | Sistema y versión | Navegador y versión | Fecha |
+|---|---|---|---|---|
+| A. iPhone, Safari | | | | |
+| B. iPhone, app instalada | | | | |
+| C. Android, Chrome | | | | |
+| D. Android, app instalada | | | | |
+
+## 1. Instalación
+
+| # | Pasos | Esperado | A | B | C | D |
+|---|---|---|---|---|---|---|
+| 1.1 | iPhone: en Safari, Compartir → «Agregar a inicio» | Icono y nombre correctos | — | | — | — |
+| 1.2 | Android: Configuración → «Instalar FinalRound», o el menú de Chrome | Icono y nombre correctos | — | — | — | |
+| 1.3 | Abrir desde el icono | Pantalla completa, sin barra del navegador ni contenido bajo el notch | — | | — | |
+| 1.4 | iPhone: importar en Safari y mirar la app instalada | Anotar si la biblioteca aparece. No se espera que aparezca | | | — | — |
+
+## 2. Importación
+
+| # | Pasos | Esperado | A | B | C | D |
+|---|---|---|---|---|---|---|
+| 2.1 | Importar tres MP3 juntos en Tango | Aparecen con título y duración | | | | |
+| 2.2 | Importar un WAV | Aparece y suena | | | | |
+| 2.3 | Importar un archivo guardado en la nube (iCloud Drive o Google Drive) | Se importa, o se explica el error | | | | |
+| 2.4 | Importar otra vez el mismo archivo | Avisa que ya estaba | | | | |
+
+## 3. Reproducción con la pantalla bloqueada
+
+| # | Pasos | Esperado | A | B | C | D |
+|---|---|---|---|---|---|---|
+| 3.1 | Reproducir y bloquear la pantalla 1 minuto | Sigue sonando | | | | |
+| 3.2 | Adelantar casi hasta el final y bloquear | Empieza la siguiente sola | | | | |
+| 3.3 | Dejar sonar tres canciones seguidas, bloqueado | No se corta la cola | | | | |
+| 3.4 | Pausar y reproducir desde la pantalla bloqueada | Responde | | | | |
+| 3.5 | Siguiente y anterior desde la pantalla bloqueada | Cambia la canción y el título | | | | |
+| 3.6 | Mover la barra de progreso en la pantalla bloqueada | El audio salta a ese punto | | | | |
+| 3.7 | Velocidad al 90 % | Más lento, sin cambiar el tono | | | | |
+| 3.7b | Abrir el reproductor con música sonando, esperar 5 segundos y arrastrar la velocidad de un lado a otro durante 30 segundos, sin soltar | La música no se corta nunca y el tono no cambia. Anotar si hay un salto o un chasquido al empezar | | | | |
+| 3.7c | Tocar «Más lento» cinco veces seguidas | Sin cortes | | | | |
+| 3.7e | Después de mover la velocidad, bloquear la pantalla 1 minuto | Sigue sonando a la velocidad elegida. Anotar si hay un silencio o un salto al bloquear | | | | |
+| 3.7f | Bloquear la pantalla **mientras** se arrastra la velocidad | Igual que 3.7e | | | | |
+| 3.7g | Después de mover la velocidad, mirar los controles de la pantalla bloqueada y del Centro de control | Siguen el título, la posición y los botones | | | | |
+| 3.7h | Mover la velocidad y desconectar los auriculares | Se pausa. No sigue sonando por el parlante | | | | |
+| 3.7i | Mover la velocidad y recibir una llamada. Cortar y tocar reproducir | Se pausa, y después sigue en el mismo punto. La velocidad se puede volver a mover | | | | |
+| 3.7j | Repetir 3.7b y 3.7e con auriculares o parlante Bluetooth | Sin cortes. Anotar si el salto es más grande | | | | |
+| 3.7k | Mover la velocidad cerca del final y dejar que pase al tema siguiente | El siguiente suena, a la misma velocidad | | | | |
+| 3.7l | Mover la velocidad en diez temas seguidos | La app no se cierra ni se recarga | | | | |
+| 3.7m | Dejar un tema a 90 % por 5 minutos con la pantalla encendida | Sin chasquidos. Anotar si el teléfono se calienta | | | | |
+| 3.7n | Mover la velocidad, ir a otra app 1 minuto, volver, tocar la pantalla y mover la velocidad otra vez | Se oye siempre, sin cortes. Anotar si queda muda | | | | |
+| 3.7o | Mover la velocidad y dejar que suene un temporizador del reloj | Anotar si la música sigue, se pausa o queda muda | | | | |
+| 3.7d | Mirar la pantalla bloqueada con un tema con tapa y otro sin tapa | La tapa, o el logo del baile | | | | |
+| 3.8 | Recibir una llamada, cortar y volver | Se pausa y se puede seguir | | | | |
+| 3.9 | Desconectar los auriculares | Se pausa | | | | |
+| 3.10 | Pausar, cerrar la app, esperar 10 minutos, abrirla y reproducir | Conserva la canción y la posición, y suena | | | | |
+
+## 4. Final con la pantalla bloqueada
+
+Latin, bailes de 1:30, fade-out de 5 s y descanso de 0:30.
+
+| # | Pasos | Esperado | A | B | C | D |
+|---|---|---|---|---|---|---|
+| 4.1 | Iniciar. Anotar cuánto tarda | Empieza sola, o muestra un botón para empezar | | | | |
+| 4.2 | Bloquear durante el primer baile y no tocar nada hasta el final | Suenan los cinco bailes completos | | | | |
+| 4.3 | Escuchar los finales de cada baile | Baja de a poco hasta el silencio, sin clic | | | | |
+| 4.4 | Cronometrar un descanso | 30 segundos de silencio, y sigue solo | | | | |
+| 4.5 | Mirar la pantalla bloqueada en cada baile | Anotar si el título se actualiza o queda atrasado | | | | |
+| 4.6 | Siguiente y anterior desde la pantalla bloqueada | Cambia de baile. Anotar si no responde | | | | |
+| 4.7 | Pausar 2 minutos durante un descanso y seguir | Retoma en el mismo punto | | | | |
+| 4.8 | Desbloquear a mitad de la final | Baile y tiempo correctos | | | | |
+| 4.9 | Repetir con bailes de 2:00 y descansos de 1:00 | No se cierra ni se recarga | | | | |
+
+## 5. Sin conexión
+
+| # | Pasos | Esperado | A | B | C | D |
+|---|---|---|---|---|---|---|
+| 5.1 | Abrir una vez con Internet, activar modo avión, cerrar y abrir | La app abre | | | | |
+| 5.2 | Reproducir y preparar una final corta | Funciona | | | | |
+| 5.3 | Analizar el BPM de una canción | Da un resultado | | | | |
+| 5.4 | Importar un MP3 del teléfono | Se importa | | | | |
+
+## 6. Micrófono y tempo
+
+| # | Pasos | Esperado | A | B | C | D |
+|---|---|---|---|---|---|---|
+| 6.1 | Analizador BPM → Micrófono → Empezar a escuchar | Primero la explicación, después el permiso del sistema | | | | |
+| 6.2 | Elegir el baile y acercarlo a música con percusión | Se estabiliza en unos 10 a 20 s. Anotar el valor | | | | |
+| 6.3 | Comparar con el mismo tema en Archivo y con A mano | Anotar los tres valores | | | | |
+| 6.4 | Tocar Detener | Se apaga el indicador de micrófono del sistema | | | | |
+| 6.5 | Escuchar, y cambiar de pantalla dentro de la app | Se apaga el indicador | | | | |
+| 6.6 | Escuchar, bloquear la pantalla y volver | Se detuvo y lo explica | | | | |
+| 6.7 | Con música sonando en la app, empezar a escuchar | La música se pausa primero | | | | |
+| 6.8 | Detener y volver a reproducir música | Mismo volumen y misma salida que antes | | | | |
+| 6.9 | Negar el permiso | Explica cómo habilitarlo | | | | |
+| 6.10 | Cerrar la app, abrirla y escuchar otra vez | Anotar si vuelve a pedir permiso | | | | |
+| 6.11 | Quedarse en silencio, o hablar cerca | No muestra un tempo. Anotar si inventa uno | | | | |
+| 6.12 | Marcar el tempo a mano con el dedo, rápido | Cada toque cuenta una vez y la pantalla no hace zoom | | | | |
+
+## 7. Almacenamiento
+
+| # | Pasos | Esperado | A | B | C | D |
+|---|---|---|---|---|---|---|
+| 7.1 | Configuración → almacenamiento | Muestra el espacio usado | | | | |
+| 7.2 | Pedir protección del almacenamiento | Se concede, o explica que no | | | | |
+| 7.3 | Importar unos 50 temas | No falla. Anotar el tamaño total | | | | |
+| 7.4 | Reiniciar el teléfono y abrir | La biblioteca sigue | | | | |
+| 7.5 | Abrir después de más de 7 días sin uso | La biblioteca sigue. En Safari sin instalar puede faltar | | | | |
+| 7.5b | Actualizar la app con una biblioteca ya cargada | Siguen todas las canciones, y las tapas aparecen de a poco | | | | |
+| 7.6 | Desinstalar y volver a instalar | Anotar si la biblioteca desapareció | — | | — | |

@@ -1,0 +1,69 @@
+# Limitaciones de FinalRound como PWA
+
+Estado de cada afirmación:
+
+- **Probado:** automatizado en Chrome de escritorio (Windows, 23/12/2026), con las cabeceras de producción.
+- **Investigado:** surge de documentación o reportes públicos. Las fuentes están en [investigacion-audio.md](investigacion-audio.md).
+- **Sin probar:** nadie lo comprobó todavía en un teléfono.
+
+**Ninguna función se probó en un iPhone ni en un Android real.** Los pasos para hacerlo están en [pruebas-dispositivos.md](pruebas-dispositivos.md).
+
+## Qué funciona, según las pruebas en Chrome de escritorio
+
+- Importar MP3 y WAV, organizar, buscar, editar y reproducir con cola.
+- Preparar y reproducir una final completa de Latin y de Standard, con fades y descansos.
+- Medir el tempo de un archivo, por micrófono (con audio simulado) y a mano.
+- Todo lo anterior, salvo el micrófono, también se probó sin conexión después de la primera carga. El tempo a mano no se probó aparte.
+
+## iPhone y iPad
+
+| Límite | Estado | Mejor alternativa |
+|---|---|---|
+| Encadenar canciones con la pantalla bloqueada falló en varias versiones. Safari lo corrigió en iOS 17.5; para la app instalada no hay confirmación oficial | Investigado, sin probar | Usar iOS actualizado. Para una serie sin cortes, el simulador arma un solo audio y no depende de ese cambio |
+| Safari y la app instalada no comparten la biblioteca | Investigado, sin probar | Instalar **antes** de importar |
+| La velocidad se cambia sin cortes, pero solo con la app a la vista. En el primer segundo o dos de cada tema, y en temas de más de 12 minutos, puede oírse un corte breve por cambio | Probado en Chrome de escritorio, sin probar en iPhone | Esperar un momento antes de mover el control. Con temas largos, elegir la velocidad antes de empezar |
+| Si otra app suena mientras se cambia la velocidad, la música podría quedar muda | Investigado, por un reporte de WebKit | Pausar y volver a reproducir |
+| Con auriculares Bluetooth, al empezar a mover la velocidad o al bloquear la pantalla podría notarse un salto chico | Sin probar | Ninguna por ahora |
+| La tapa o el logo podrían no verse en la pantalla bloqueada | Sin probar | Ninguna: el título y los botones no dependen de la imagen |
+| Una app ya agregada al inicio puede conservar el icono viejo | Sin probar | Dejarlo así. **No borrar la app para renovarlo:** se puede perder la música guardada |
+| La página no puede cambiar el volumen del iPhone | Investigado | Botones del teléfono. El fade-out queda grabado en el audio de la final |
+| El permiso del micrófono puede pedirse otra vez en cada sesión de la app instalada | Investigado, por reportes de usuarios | Aceptarlo de nuevo, o marcar el tempo a mano |
+| Abrir el micrófono puede bajar el volumen o mandar el sonido al auricular | Investigado, por reportes de usuarios | La app pausa la música antes de escuchar y cierra el micrófono al terminar. Medir música que suene en **otro** equipo |
+| Si el sistema suspende la app, el título en la pantalla bloqueada puede atrasarse y los botones de baile pueden no responder | Sin probar | El audio de la final sigue. Se corrige al volver a la app |
+| La pantalla encendida en la app instalada necesita iOS 18.4 o posterior | Investigado | Ajustar el bloqueo automático del teléfono |
+| Una final larga podría agotar la memoria al prepararse. No hay una cifra oficial del límite | Sin probar | Bailes más cortos o menos descanso |
+| Safari borra los datos de un sitio tras 7 días sin uso. La app instalada está exenta | Investigado | Instalar la app |
+
+## Android con Chrome
+
+| Límite | Estado | Mejor alternativa |
+|---|---|---|
+| El ahorro de batería del fabricante podría cortar el audio en segundo plano | Sin probar | Quitar a Chrome o a la app de la optimización de batería |
+| Chrome puede negar el almacenamiento persistente | Sin probar en teléfono | Instalar la app y volver a pedirlo en Configuración |
+| Los botones de la pantalla bloqueada cambian según la versión y la marca | Sin probar | Controlar desde la app |
+
+## En todas las plataformas
+
+- **La música existe solo en el dispositivo.** Borrar los datos del navegador o desinstalar la app puede eliminarla. No hay copia de seguridad ni sincronización: conviene guardar los archivos originales.
+- **Sin conexión:** hace falta abrir la app una vez con Internet y esperar a que termine de guardarse.
+- **Formatos:** solo MP3 y WAV sin protección. No se puede usar música de Spotify, Apple Music ni otros servicios.
+- **Recargar durante una final la cancela.** La configuración sin guardar sí se conserva.
+- **El micrófono se detiene al salir de la app o apagar la pantalla.** Es una decisión: nunca escucha en segundo plano.
+- **El micrófono necesita HTTPS** y un permiso del navegador. Si se bloqueó, la app no puede volver a pedirlo: hay que cambiarlo en los ajustes del sitio.
+
+## Analizador de tempo
+
+El resultado es una **estimación**. No reconoce el baile ni reemplaza a un cronometrador.
+
+- **El baile decide cómo se cuenta.** Si se elige otro, el BPM sale mal. Por eso la app lo pide antes de medir.
+- **Lejos del tempo del baile:** una rumba a 18 BPM se lee como 35, el doble, porque está más cerca de lo habitual.
+- **Redondeo:** el BPM es siempre entero. Cerca de una mitad exacta, dos mediciones pueden dar números vecinos.
+- **Cuerdas lentas sin percusión:** puede no dar resultado. En las pruebas falló la samba.
+- **Sonidos que vibran con regularidad, sin ritmo:** pueden dar un tempo falso, incluso con confianza alta.
+- **Solo se midió con audio sintético.** No sabemos el acierto con grabaciones reales ni con el micrófono de un teléfono en un salón con eco.
+- **Cerca de un límite del reglamento,** el resultado compara el número redondeado. La medición es aproximada: no alcanza para certificar una pista.
+- **WDSF:** se compara con la edición 2026, aunque desde el 1 de enero de 2027 rija otra. Difieren en Rumba y Paso Doble.
+- **WDC:** los valores salen de extractos de la edición de junio de 2025, no del documento.
+- **Largo del archivo:** entre 6 segundos y 15 minutos.
+
+La mejor alternativa en todos esos casos es marcar el tempo a mano o corregir el valor.

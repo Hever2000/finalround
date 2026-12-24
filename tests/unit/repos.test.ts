@@ -1,0 +1,135 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  addToCollection, addTrack, createCollection, db, deleteCollection, deleteTracks, getAudioBlob, getCovers, getTrack,
+  listTracksByDance, loadPlayerState, loadSettings, loadSimulationDrafts, onTracksDeleted, onTracksEdited, organizeByTitle, removeFromCollection, renameCollection,
+  reorderCollection, saveCover, savePlayerState, saveSettings, saveSimulationDrafts, setDanceOf, setTrackBpm, updateTrack,
+} from '@/core/db';
+import { EMPTY_QUEUE } from '@/domain/queue';
+import { createDrafts } from '@/domain/simulation';
+import { makeTrack } from '../helpers/tracks';
+
+beforeEach(async () => {
+  await Promise.all(db.tables.map((table) => table.clear()));
+});
+
+const add = (id: string, collectionId: string | null = null, danceId: 'samba' | null = null) =>
+  addTrack(makeTrack({ id, danceId }), new Blob([id], { type: 'audio/wav' }), collectionId);
+
+describe('temas', () => {
+  it('guarda el audio aparte de los metadatos', async () => {
+    await add('a');
+    expect(await getTrack('a')).not.toHaveProperty('blob');
+    expect(await (await getAudioBlob('a'))?.text()).toBe('a');
+  });
+
+  it('una carpeta propia no asigna baile: la selección por baile la excluye', async () => {
+    const folder = await createCollection('folder', 'Show');
+    await add('a', folder);
+    await add('b', folder, 'samba');
+    expect((await listTracksByDance('samba')).map(({ id }) => id)).toEqual(['b']);
+    await updateTrack('a', { danceId: 'samba' });
+    expect(await listTracksByDance('samba')).toHaveLength(2);
+  });
+
+  it('eliminar borra audio y referencias, y avisa', async () => {
+    const list = await createCollection('playlist', 'Lista');
+    await add('a', list);
+    await add('b', list);
+    const listener = vi.fn();
+    const stop = onTracksDeleted(listener);
+    await deleteTracks(['a']);
+    stop();
+    expect(await getAudioBlob('a')).toBeNull();
+    expect((await db.collections.get(list))?.trackIds).toEqual(['b']);
+    expect(listener).toHaveBeenCalledWith(['a']);
+  });
+
+  it('eliminar borra también la tapa, y una tapa que llega tarde no la revive', async () => {
+    await add('a');
+    const image = new Blob(['tapa']);
+    await saveCover('a', { image, thumb: image });
+    expect(await (await getCovers(['a'], 'thumb'))[0]?.text()).toBe('tapa');
+    await deleteTracks(['a']);
+    expect(await db.covers.count()).toBe(0);
+    await saveCover('a', { image, thumb: image });
+    expect(await db.covers.count()).toBe(0);
+  });
+
+  it('si falla el alta, no queda audio huérfano', async () => {
+    await add('a');
+    await expect(add('a')).rejects.toThrow();
+    await db.audioFiles.delete('a');
+    await expect(add('a')).rejects.toThrow();
+    expect(await db.audioFiles.count()).toBe(0);
+  });
+});
+
+it('cambia el baile de varios temas a la vez y avisa; guarda el BPM con su origen', async () => {
+  for (const id of ['a', 'b', 'c']) await add(id);
+  const listener = vi.fn();
+  const stop = onTracksEdited(listener);
+  await setDanceOf(['a', 'c'], 'samba');
+  await updateTrack('b', { title: 'Otro' });
+  stop();
+  expect((await listTracksByDance('samba')).map(({ id }) => id)).toEqual(['a', 'c']);
+  expect(listener.mock.calls).toEqual([[['a', 'c']], [['b']]]);
+  await setTrackBpm('a', 101.5, 'manual');
+  expect(await getTrack('a')).toMatchObject({ bpm: 101.5, bpmSource: 'manual', danceId: 'samba' });
+});
+
+it('organiza por título solo lo que está sin clasificar, e informa', async () => {
+  const folder = await createCollection('folder', 'F');
+  const blob = new Blob(['x']);
+  const addTitled = (id: string, title: string, danceId: 'rumba' | null = null, collectionId: string | null = null) =>
+    addTrack(makeTrack({ id, title, danceId }), blob, collectionId);
+  await addTitled('a', 'Samba 1');
+  await addTitled('b', 'Tango 1');
+  await addTitled('c', 'Sin pista');
+  await addTitled('d', 'Samba 2', 'rumba');
+  await addTitled('e', 'Samba 3', null, folder);
+  const listener = vi.fn();
+  const stop = onTracksEdited(listener);
+  expect(await organizeByTitle()).toEqual({ moved: 2, left: 1 });
+  stop();
+  expect(listener).toHaveBeenCalledWith(['a', 'b']);
+  const dances = (await db.tracks.orderBy('id').toArray()).map(({ danceId }) => danceId);
+  expect(dances).toEqual(['samba', 'tango', null, 'rumba', null]);
+  expect(await organizeByTitle()).toEqual({ moved: 0, left: 1 });
+});
+
+describe('colecciones', () => {
+  it('agrega sin repetir, ordena, quita y cambia el nombre', async () => {
+    const id = await createCollection('folder', '  Final  ');
+    await addToCollection(id, ['a', 'b']);
+    await addToCollection(id, ['b', 'c']);
+    await reorderCollection(id, 2, 0);
+    await removeFromCollection(id, 'a');
+    await renameCollection(id, 'Semifinal');
+    expect(await db.collections.get(id)).toMatchObject({ name: 'Semifinal', trackIds: ['c', 'b'] });
+  });
+
+  it('eliminarla no elimina sus temas', async () => {
+    const id = await createCollection('folder', 'X');
+    await add('a', id);
+    await deleteCollection(id);
+    expect(await getTrack('a')).toBeDefined();
+    expect(await getAudioBlob('a')).not.toBeNull();
+  });
+});
+
+it('persiste preferencias y estado del reproductor', async () => {
+  expect(await loadSettings()).toEqual({ language: 'auto', theme: 'dark' });
+  await saveSettings({ language: 'ru', theme: 'light' });
+  expect(await loadSettings()).toEqual({ language: 'ru', theme: 'light' });
+  expect(await loadPlayerState()).toBeNull();
+  await savePlayerState({ queue: EMPTY_QUEUE, currentTime: 3, rate: 1.1, volume: 1 });
+  expect(await loadPlayerState()).toMatchObject({ currentTime: 3, rate: 1.1 });
+});
+
+it('el borrador del simulador convive con las preferencias', async () => {
+  expect(await loadSimulationDrafts()).toBeNull();
+  await saveSettings({ language: 'en', theme: 'dark' });
+  await saveSimulationDrafts({ ...createDrafts(), discipline: 'standard' });
+  expect((await loadSimulationDrafts())?.discipline).toBe('standard');
+  expect(await loadSettings()).toEqual({ language: 'en', theme: 'dark' });
+});

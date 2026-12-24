@@ -1,0 +1,292 @@
+# Arquitectura
+
+FinalRound es una PWA estática y local-first. No hay backend, cuentas ni servicios externos: la música y los datos viven en IndexedDB, en el dispositivo.
+
+Antecedentes: [investigación de audio e iOS](investigacion-audio.md) y [reglamentos de tempo](reglamentos.md). Ver también las [limitaciones](limitaciones.md) y las [pruebas en teléfonos](pruebas-dispositivos.md).
+
+## Decisiones
+
+| Tema | Decisión | Motivo |
+|---|---|---|
+| Base | React 19, TypeScript estricto, Vite 8 | Versiones compatibles con Node 20 según la investigación |
+| Rutas | react-router 7 con History API | En iOS, cambiar el hash revoca el permiso del micrófono |
+| Datos | Dexie 4 y `useLiveQuery` | Las pantallas se actualizan solas al cambiar la base |
+| Estado | Zustand, solo para lo que no vive en la base | Reproductor, importación en curso, preferencias, avisos |
+| Estilos | Tailwind 4 con variables CSS por tema | Un único lugar para colores: `src/index.css` |
+| Etiquetas ID3 | `music-metadata`, con `import()` | Se descarga al importar, y queda en el precaché |
+| Ordenar listas | `@dnd-kit` | Funciona con teclado y lector de pantalla |
+| Service worker | `vite-plugin-pwa` + `workbox-window` | El registro es propio para no recargar mientras suena música |
+| Fuentes | Golos Text y Sofia Sans Condensed (OFL), en `public/fonts` | Tienen cirílico y no dependen de una CDN |
+| Lint | oxlint | typescript-eslint todavía no admite TypeScript 7 |
+
+Solo de desarrollo: `wasm-media-encoders` crea el MP3 de prueba. Los iconos se generan con Playwright y el Chrome instalado.
+
+## Capas
+
+```
+src/
+  app/        arranque, rutas, navegación. Conecta los módulos entre sí.
+  features/   home, library, player, simulator, bpm, settings, artwork
+  ui/         componentes compartidos, sin datos
+  core/       db, audio, bpm, covers, render, import, storage, i18n, pwa. Sin interfaz.
+  domain/     tipos y lógica pura: bailes, cola, simulación, tempo, reglamentos
+```
+
+Reglas, comprobadas en `tests/unit/architecture.test.ts`:
+
+- `domain` no importa nada fuera de `domain`.
+- `core` no importa interfaz ni funcionalidades.
+- Una funcionalidad usa a otra solo por su `index.ts`.
+- `player` y `bpm` no se importan entre sí.
+
+Una sección nueva es una carpeta en `features/`, una ruta en `app/routes.tsx` y una entrada en `app/navigation.ts`.
+
+## Datos
+
+Base `finalround`, versión 3 (`src/core/db/database.ts`).
+
+| Tabla | Contenido |
+|---|---|
+| `tracks` | Metadatos: título, artista, álbum, duración, MIME, tamaño, `danceId`, favorito, tempo en pulsos por minuto y su origen, huella, fechas |
+| `audioFiles` | `trackId` y `Blob`. Aparte, para que una lista nunca cargue audio |
+| `collections` | Carpetas y playlists: tipo, nombre y `trackIds` en orden |
+| `settings` | Idioma, tema y borrador del simulador |
+| `playerState` | Cola, posición, velocidad y volumen |
+| `simulations` | Configuraciones guardadas del simulador: nombre, bailes en orden, canciones y tiempos |
+| `renderParts` | Temporal: tramos de audio de la simulación en curso. Se agregó en la versión 2 |
+| `covers` | Tapa del archivo, en 512 y 128 px. Una fila vacía significa "revisado, sin tapa". Se agregó en la versión 3 |
+
+- Las carpetas de baile no se guardan: se derivan de `danceId`.
+- El simulador elige temas solo por `danceId`. Un tema que está únicamente en una carpeta propia tiene `danceId: null` y queda afuera sin reglas extra.
+- Eliminar una colección no elimina sus temas. Eliminar un tema borra su audio, su tapa y sus referencias en la misma transacción.
+- "Sin clasificar" muestra los temas sin baile que tampoco están en una colección.
+- Al importar sin elegir baile, `domain/detectDance.ts` lo toma del título y, si no dice nada, del nombre del archivo. Si nombra dos o más, queda `null`. `organizeByTitle` hace lo mismo, solo por título, con lo que está sin clasificar.
+- No hay índices únicos, salvo las claves primarias, por un fallo de WebKit ya documentado. Los duplicados se detectan por huella (tamaño más tres muestras del archivo).
+- Para cambiar el esquema se agrega otra versión; las anteriores no se modifican. La 2 y la 3 solo suman una tabla cada una. `tests/unit/covers.test.ts` y `e2e/artwork.spec.ts` abren una base de la versión 2 y comprueban que todo sigue ahí.
+
+## Audio
+
+- Hay un solo `<audio>` para toda la vida de la app (`HtmlAudioEngine`). Nunca pasa por `AudioContext`, porque iOS lo silencia con la pantalla bloqueada. El [modo en vivo](#velocidad) suena en paralelo, no a través de él.
+- El reproductor prepara la URL del tema siguiente por adelantado. Al llegar `ended` asigna `src` y llama a `play()` sin ninguna espera.
+- El primer toque habilita el elemento con un WAV mudo mientras se lee la base. iOS puede rechazar un `play()` posterior a una espera.
+- Una URL en uso no se revoca hasta que otra la reemplaza.
+- Un tema roto se saltea con aviso. Si fallan tantos temas seguidos como tiene la cola, la reproducción se detiene.
+
+### Velocidad
+
+En WebKit, cada escritura de `playbackRate` con el audio en marcha corta el sonido un instante, **aunque repita el valor** ([fallo 163433](https://bugs.webkit.org/show_bug.cgi?id=163433), abierto desde 2016). Un arrastre escribía entre 30 y 60 valores, y los cortes se encadenaban.
+
+Por eso hay dos caminos: el **modo en vivo**, sin cortes, y el elemento solo, que es la base y el respaldo.
+
+#### Modo en vivo (`core/audio/live`)
+
+Al tocar la velocidad, el sonido pasa a un `AudioWorklet` que estira el tema ya decodificado. Ahí la velocidad es un parámetro: se puede mover sin parar.
+
+| Pieza | Responsabilidad |
+|---|---|
+| `LivePlayback.ts` | Cuándo entrar, cuándo salir y cómo seguir de cerca con el elemento |
+| `StretchOutput.ts` | El `AudioContext`, el worklet, los fundidos. **Único archivo que conoce `signalsmith-stretch`** |
+| `RateClock.ts` | Posición que se oye: la integral de la velocidad |
+| `decodePcm.ts` | Decodifica y guarda en 16 bits |
+| `stretch.worklet.ts` | La biblioteca en el hilo de audio, que lee esos 16 bits como muestras de ±1 |
+
+1. **Preparar.** Con el control de velocidad a la vista (`prepareLive`) y después de un toque, decodifica el tema. La reproducción no espera nada.
+2. **Entrar.** En el primer paso del control reanuda el contexto y comprueba que su reloj avance. Arranca el worklet en la posición del elemento, con un fundido de 30 ms, y recién entonces pone el elemento en `muted`.
+3. **Seguir.** Cada paso va al worklet. El elemento sigue corriendo mudo, como sombra. Cuando la persona termina de elegir (al soltar, o tras 300 ms de quietud), toma la velocidad y la posición: su corte ya no se oye. Después se corrige si se aleja más de 50 ms, como mucho una vez por segundo y cada vez con menos frecuencia.
+4. **Salir.** Al ocultar la app, pausar (también si pausa el sistema), terminar o cambiar el tema, tomar el elemento otra sesión, o si el contexto se detiene, no avanza o el worklet falla. El elemento queda en el punto que se oía y vuelve a sonar; después calla el worklet y se suspende el contexto. Al ocultar, todo ocurre dentro del evento.
+
+**Regla:** fuera del modo en vivo, el elemento nunca está mudo.
+
+- Mientras tanto, la posición en pantalla, la guardada y la de los controles del sistema es la que se oye.
+- Hay un solo contexto, que se crea y habilita en un toque con música sonando o con el reproductor abierto. iOS no lo permite al apoyar el dedo ni al arrastrar. Sin uso queda suspendido.
+- Al ocultar la app, el contexto se cierra, y el próximo toque crea otro. En iOS, el viejo puede decir que corre y no oírse ([291892](https://bugs.webkit.org/show_bug.cgi?id=291892)). El costo: si al volver lo primero que se toca es el control de velocidad, ese cambio va por el elemento.
+- Memoria: unos 10 MB por minuto a 44,1 kHz (16 bits, estéreo). Mientras decodifica hay unos 30, por la copia en `float` del navegador. Se decodifica un tema por vez y se libera al cambiarlo, al ocultar la app o al salir de la pantalla. Un tema de más de 12 minutos no se decodifica.
+- La CSP lleva `'wasm-unsafe-eval'`, que solo permite compilar WebAssembly. El worklet es un archivo propio (`?worker&url`) y está en el precaché; `blob:` y `'unsafe-eval'` siguen prohibidos.
+- El simulador no usa nada de esto.
+
+La elección del algoritmo y sus mediciones están en la [investigación](investigacion-audio.md#e-cambio-de-velocidad-sin-cortes).
+
+#### Sin modo en vivo
+
+Si el tema todavía se está decodificando, es demasiado largo o Web Audio no responde:
+
+- El número en pantalla sigue al dedo, y el audio cambia **una vez** (`setRate` y `commitRate`). Varios toques seguidos en + o − cuentan como un cambio. En iPhone puede oírse como un corte breve.
+- `HtmlAudioEngine` no escribe un valor que ya está puesto. Nunca pausa, salta ni recarga, y `preservesPitch` se fija una sola vez.
+
+### Sesiones
+
+`engine.acquire(owner, callbacks)` entrega el elemento y los controles del sistema en exclusiva. La sesión anterior recibe `onSuspend`, ya en pausa. Con `release()` recupera el elemento y recibe `onResume`. Mientras no es la activa, sus métodos no hacen nada.
+
+La velocidad pertenece al elemento, no a la sesión: quien recupera el elemento debe volver a fijar la suya. El reproductor lo hace en `onResume`.
+
+## Logos y tapas
+
+- El icono de la app (`scripts/generate-icons.mjs`, `npm run icons`) es una bailarina en giro sobre los surcos de un disco. Los tamaños chicos van sin surcos. Si cambia el dibujo, cambiar los nombres de archivo: teléfonos y navegadores guardan el icono por dirección.
+- `scripts/generate-logos.mjs` (`npm run logos`) dibuja los diez logos y el neutro en `public/logos`. SVG para la app, PNG de 512 px para los controles del sistema, que no aceptan SVG de forma confiable. Todo es dibujo propio.
+- Un sistema único: bandera simplificada a sangre y, encima, el emblema del baile con borde blanco. Las esquinas las redondea `.artwork`.
+
+| Baile | Bandera | Emblema |
+|---|---|---|
+| Samba | Brasil | Pandeiro, en el lugar del disco azul |
+| Cha-Cha-Cha | Cuba, horizontal | Maracas |
+| Rumba | Cuba, vertical | Conga con un corazón |
+| Paso Doble | España | Toro |
+| Jive | Estados Unidos, franjas | Disco de vinilo |
+| Vals Inglés | Inglaterra | Rosa Tudor |
+| Tango | Argentina, con su sol | Bandoneón |
+| Vals Vienés | Austria | Violín y arco |
+| Slow Foxtrot | Estados Unidos, estrellas | Galera y bastón |
+| Quickstep | Reino Unido | Zapatos de dos tonos |
+
+- `ui/DanceLogo` muestra el logo de un baile. `features/artwork` muestra el de una canción: su tapa o, si no tiene, el logo de su baile actual.
+- **Extracción.** Importar no espera a la tapa. `core/covers` recorre después, de a uno, los temas sin fila en `covers`: así entran también los que ya estaban en la biblioteca. Si la app se cierra, sigue al reabrir. Antes de abrir cada imagen anota el intento, y no hay un tercero.
+- Una tapa dañada, enorme o ilegible cuenta como "sin tapa".
+- `coverCache` lee la base una vez por lista, comparte la URL entre vistas y la revoca 10 segundos después de la última.
+- En los controles del sistema van la tapa y, de respaldo, el PNG del baile. En una simulación, el logo del baile que suena; en el descanso, el del próximo.
+
+## Simulador
+
+| Pieza | Responsabilidad |
+|---|---|
+| `domain/simulation.ts` | Configuración, orden de la final, sorteo (con azar inyectable), total |
+| `domain/timeline.ts` | Tabla de tramos en muestras; tramo en un instante, saltar y volver |
+| `core/render` | Arma el WAV: decodifica, convierte en un worker, guarda tramos y los une |
+| `features/simulator/SimulationController.ts` | Estados, sesión de audio, metadatos y limpieza |
+
+### Render
+
+La simulación completa es **un solo WAV** de 16 bits y 44,1 kHz, con fades y silencios grabados. Con la pantalla bloqueada sigue sonando sin que corra JavaScript.
+
+1. Decodifica una canción por vez y se queda solo con el tramo que suena.
+2. El tramo se transfiere a un worker, que aplica el fade (coseno, igual potencia, cero exacto al final) y convierte a PCM.
+3. Cada tramo se guarda como `Blob` en `renderParts` y se vuelve a leer, para que el navegador pueda usar el archivo guardado en vez de una copia en memoria. Depende de cada navegador.
+4. El WAV final une cabecera, tramos y silencio. No se guarda otra copia: usa los tramos, que por eso se borran recién al terminar.
+
+- Los límites se calculan en muestras enteras, sin redondeo acumulado.
+- Una canción más corta que el baile termina el baile. No se repite ni se rellena, y el fade cae sobre su final real.
+- Con fade 0 el corte es seco.
+- Si el estéreo no entra en el espacio libre (más 10 MB de margen), o si el disco se llena al escribir, se prepara en mono y se avisa. Si tampoco entra, no empieza.
+- Los temporales se borran al terminar, cancelar o fallar, y al abrir la app si hubo un cierre inesperado. Un Web Lock evita que otra pestaña borre los de una simulación en curso.
+
+### Reproducción
+
+- El baile, el descanso y el tiempo restante salen de `currentTime` y la tabla de tramos. No hay temporizadores.
+- `prime()` habilita el audio dentro del toque. Si igual se rechaza el inicio, aparece "La simulación está lista" con un botón para empezar.
+- "Anterior" reinicia el baile pasados 3 segundos; antes, va al previo. En un descanso vuelve al baile que terminó. En el último baile no se puede saltar.
+- La pantalla se mantiene encendida mientras prepara y suena, si el sistema lo permite. En pausa puede apagarse.
+- **Límite de la pantalla bloqueada:** título y baile se actualizan desde JavaScript. Si el sistema suspende la app, pueden quedar atrasados y los botones de baile pueden no responder, aunque el audio siga bien. Se corrigen al volver.
+
+### Medición
+
+Cinco MP3 estéreo de 3 minutos, bailes de 90 s y descansos de 30 s, en Chrome de escritorio (Windows, 23/12/2026): entre 4,1 y 4,3 s de preparación y 100,5 MB de archivo. En dos corridas, el proceso de la página subió entre 122 y 146 MB y después bajó casi al valor inicial. El proceso principal de Chrome subió unos 113 MB y no los había devuelto al empezar a sonar: parte del audio parece seguir en memoria. **Falta medirlo en teléfonos.**
+
+## Analizador de BPM
+
+| Pieza | Responsabilidad |
+|---|---|
+| `domain/tempo.ts` | BPM que se muestra, rango de búsqueda por baile, octava |
+| `domain/tempoEstimate.ts` | Une las lecturas de varios tramos, confianza y estabilización en vivo |
+| `domain/regulations.ts` | WDSF 2026 y WDC como datos con fuente y estado; comparación |
+| `domain/tap.ts` | Tempo a mano |
+| `core/bpm/detect.ts` | **Único archivo que conoce `realtime-bpm-analyzer`** |
+| `core/bpm/pulse.ts` | Mide qué tan regular es el pulso, sin la biblioteca |
+| `core/bpm/analyzeFile.ts` | Decodifica un archivo por vez y lo pasa al worker. Se puede cancelar |
+| `core/bpm/microphone.ts` | Permiso, captura, avisos y cierre |
+
+### Un solo número
+
+La interfaz muestra un único entero, "BPM": **compases por minuto**, o sea pulsos por minuto divididos por los pulsos del compás (3 en los valses, 2 en Samba y Paso Doble, 4 en el resto o sin baile). La mitad exacta redondea hacia arriba. `toDanceBpm` es el único lugar que convierte.
+
+- La base guarda los pulsos sin redondear. No hizo falta migrar nada, y al cambiar el baile el BPM se recalcula.
+- Medir un archivo o el micrófono exige elegir el baile: sin él no se sabe en qué octava contar. A mano es opcional, porque cada toque ya es un pulso.
+- Lo analizado se lleva a la octava del baile también al mostrarlo (`savedDanceBpm`): pudo medirse antes de elegir el baile. Lo marcado o escrito a mano se respeta.
+- Al guardar en una canción sin baile, la canción recibe el baile usado para medir. Si no, la biblioteca mostraría otro número.
+- Cerca de una mitad exacta, dos mediciones del mismo tema pueden dar enteros vecinos.
+
+`features/bpm` no conoce el reproductor. Se cruzan solo en `core/audio`: el micrófono pide `pauseActive()` al motor.
+
+### Biblioteca
+
+`realtime-bpm-analyzer` 6.3.1, Apache-2.0. Usamos la entrada `realtime-bpm-analyzer/node`, que son funciones puras sin dependencias, y funciona empaquetada en un worker con la CSP de producción. Su licencia y las de todo lo que se distribuye están en `public/third-party-licenses.txt` (`npm run licenses`).
+
+Sola no alcanza: siempre devuelve un número, también con ruido. Por eso medimos el pulso aparte y exigimos que coincidan varios tramos.
+
+### Cómo se estima un archivo
+
+1. Se decodifica a 22.050 Hz y se mezcla a mono. Se rechaza si dura menos de 6 s o más de 15 min.
+2. Se analizan hasta 12 tramos de 12 s, repartidos por toda la canción.
+3. La búsqueda abarca una octava centrada en el tempo del baile.
+4. Cada tramo da un tempo y una fuerza de pulso (autocorrelación de los ataques, entre 0 y 1).
+5. Hace falta que coincida al menos el 60 % de los tramos. Si no, no hay resultado.
+
+**Confianza.** Es una regla propia, no una probabilidad. Combina la proporción de tramos que coinciden y la fuerza del pulso. No detecta un error de octava: todos los tramos pueden coincidir en el doble. En vivo nunca pasa de media.
+
+### Precisión medida
+
+Audio **sintético**, un ritmo por baile con su compás, 40 s. `tests/unit/detector.test.ts` repite estas mediciones. No sabemos el acierto con grabaciones reales.
+
+| Caso | Correctos | Error máximo |
+|---|---|---|
+| Con percusión, 10 bailes | 10 de 10 | 0,08 % |
+| Sin percusión, 10 bailes | 10 de 10 | 0,08 % |
+| Cuerdas lentas, sin percusión, 10 bailes | 9 de 10 | 0,09 % |
+| Con ruido y pulso irregular, 10 bailes | 10 de 10 | 0,16 % |
+| Fuera de reglamento, 10 bailes | 10 de 10 | 0,09 % |
+| Ruido y acordes sin ritmo | 12 de 12 sin resultado | — |
+
+Resultados incorrectos o que dependen del contexto:
+
+- Samba con cuerdas lentas y sin percusión: sin resultado.
+- Rumba a 70: 140, el doble.
+- Tonos que vibran con regularidad, sin ritmo: **4 de 6 dieron un tempo falso**, uno con confianza alta.
+- En vivo, música suave sin percusión: muchas veces dice que no distingue un pulso. En la calibración, algunos acordes sin ritmo parecieron estables por unos segundos.
+
+Los umbrales se eligieron con otras semillas del mismo generador, así que las cifras son optimistas.
+
+`DETECTOR_REPORT=ruta npm test` guarda la tabla completa.
+
+### Micrófono
+
+- `getUserMedia` se llama dentro del toque, después de la explicación, con la música ya en pausa.
+- Se piden `echoCancellation`, `noiseSuppression` y `autoGainControl` en `false`: deforman los ataques.
+- Un `AudioWorklet` junta muestras y las pasa a un worker. Su salida es muda: la entrada no llega a los parlantes.
+- Usa los últimos 10 s y lee una vez por segundo. Se da por estable cuando coinciden varias lecturas.
+- `audioSession.type` pasa a `play-and-record` y vuelve al valor anterior al terminar.
+- Pistas, contexto y worker se cierran al detener, salir de la pantalla, cambiar de modo, ocultar la app, reproducir música, fallar o si el sistema corta la pista.
+
+### Reglamentos
+
+Los valores y las fuentes están en [reglamentos.md](reglamentos.md). Se muestran siempre los dos juntos: WDSF 2026 y WDC. No hay selector ni cambio por fecha, por decisión de la persona que usa la app.
+
+Se compara el entero que se ve. WDSF informa si está dentro, por debajo o por encima, y la distancia al límite más cercano. WDC es un valor único: informa la diferencia con signo. No se aplica ninguna tolerancia.
+
+## Carga diferida
+
+Simulador y BPM se descargan al entrar (`lazy` en `app/routes.tsx`) y quedan en el precaché. El código inicial baja de 691 a 656 KiB (215 a 207 comprimido). La mejora es chica: la mayor parte son React, el router, Dexie y los textos en tres idiomas.
+
+## Actualizaciones
+
+La versión nueva queda en espera. El aviso ofrece actualizar solo si no hay audio ni una importación en curso. Si otra pestaña acepta la actualización, esta solo avisa.
+
+Justo después de un despliegue, Cloudflare puede servir el `sw.js` nuevo con el `index.html` viejo. Por eso la entrada de `index.html` en el precaché lleva `integrity` (`manifestTransforms` en `vite.config.ts`): si el HTML no coincide, la instalación falla entera, sigue la versión anterior y se reintenta al recargar o al volver a la app. `core/pwa/update.ts` escucha cada intento por su cuenta, porque Workbox solo sigue el primero. Lo prueba `e2e/update.spec.ts`.
+
+## Riesgos
+
+| Riesgo | Mitigación | Estado |
+|---|---|---|
+| iOS no encadena temas con la pantalla bloqueada | Cambio síncrono de fuente en `ended` | **Falta probar en un iPhone** |
+| Safari y la app instalada no comparten datos | Aviso en la importación y en Configuración | La separación surge de la documentación de WebKit |
+| El sistema borra la biblioteca por falta de espacio | Pedido de almacenamiento persistente y advertencia | El navegador puede negarlo |
+| La preparación agota la memoria en iOS | Una canción decodificada por vez y tramos en disco | **Falta probar en un iPhone** |
+| iOS no lee bien un WAV unido desde varios `Blob` guardados | Ninguna todavía; la alternativa es guardar el WAV unido, al doble de espacio | **Falta probar en un iPhone** |
+| El tempo medido puede estar mal | Baile obligatorio, confianza y corrección a mano | **Falta medir con grabaciones reales** |
+| En iPhone, cambiar la velocidad corta el sonido un instante | Modo en vivo; si no se puede, un solo cambio por gesto | **Falta probar en un iPhone** |
+| Al bloquear la pantalla en vivo, iOS podría frenar el elemento por estar mudo | Vuelve a ser audible dentro de `visibilitychange`, y si estaba en pausa se reanuda | **Falta probar en un iPhone** |
+| Sin espacio al importar | Control previo de cuota y manejo de `QuotaExceededError` | Con pruebas unitarias |
+| Node 20 está fuera de soporte | Versiones fijadas | Conviene pasar a Node 24 |
+
+## Plan por módulos
+
+1. **Base, biblioteca, reproductor, configuración y PWA.** Hecho.
+2. **Simulador de finales.** Hecho.
+3. **Analizador de BPM.** Hecho. Falta probar todo en teléfonos reales.

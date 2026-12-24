@@ -1,0 +1,102 @@
+name: Verificar y publicar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# De a una corrida por rama: una vieja que termina tarde no pisa a la más nueva.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Wrangler 4 pide Node 22.19 o superior. Con Node 24 falla una prueba de
+  # tests/unit/render.test.ts, porque ese Node ya trae navigator.locks.
+  NODE_VERSION: '22'
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      # Usa el Google Chrome que ya trae ubuntu-latest.
+      - name: npm run e2e
+        id: e2e
+        run: npm run e2e
+      - name: Guardar los resultados de e2e
+        if: failure() && steps.e2e.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7
+      # Se publica este mismo build, sin volver a compilar.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
+
+  publicar:
+    needs: verificar
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Comprobar los secretos
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          for nombre in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            if [ -z "${!nombre}" ]; then
+              echo "::error::Falta el secreto $nombre. No se publicó nada. Agregalo en Settings > Secrets and variables > Actions y volvé a ejecutar este trabajo."
+              exit 1
+            fi
+          done
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Publicar en Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4.177.0 pages deploy dist --project-name finalround --branch main
+      # El service worker verifica index.html byte a byte: tiene que llegar sin cambios.
+      - name: Comprobar que el sitio sirve este index.html
+        run: |
+          esperado=$(sha384sum < dist/index.html)
+          for intento in {1..18}; do
+            servido=$(curl -sS --fail --max-time 10 https://finalround.pages.dev/ | sha384sum) || servido=''
+            if [ "$servido" = "$esperado" ]; then
+              echo "El sitio ya sirve la versión nueva."
+              exit 0
+            fi
+            echo "Intento $intento: todavía no coincide."
+            sleep 10
+          done
+          echo "::error::Se publicó, pero https://finalround.pages.dev/ no sirve el mismo index.html. Puede ser demora de Cloudflare o algo que modifica el HTML."
+          exit 1

@@ -1,0 +1,147 @@
+import { moveInArray } from './collection';
+import type { DanceId, Discipline } from './dances';
+import { tracksOfDance } from './library';
+import type { Track } from './track';
+
+export interface SimulationSlot {
+  danceId: DanceId;
+  trackId: string | null;
+  durationSec: number;
+}
+
+export interface SimulationSetup {
+  discipline: Discipline;
+  /** Un baile por lugar, en el orden en que suenan. */
+  slots: SimulationSlot[];
+  fadeSec: number;
+  restSec: number;
+}
+
+/** Lo que se está configurando, sin guardar con nombre. Cada disciplina conserva el suyo. */
+export interface SimulationDrafts {
+  discipline: Discipline;
+  drafts: Record<Discipline, SimulationSetup>;
+}
+
+export interface SavedSimulation {
+  id: string;
+  name: string;
+  setup: SimulationSetup;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Limits {
+  min: number;
+  max: number;
+}
+
+export const DURATION_LIMITS: Limits = { min: 5, max: 600 };
+export const FADE_LIMITS: Limits = { min: 0, max: 60 };
+export const REST_LIMITS: Limits = { min: 0, max: 600 };
+export const DEFAULT_DURATION_SEC = 90;
+const DEFAULT_FADE_SEC = 5;
+const DEFAULT_REST_SEC = 30;
+
+/** Orden de una final. No es el de la biblioteca: acá Latin empieza con Cha-Cha-Cha. */
+export const FINAL_ORDER: Record<Discipline, readonly DanceId[]> = {
+  latin: ['chaChaCha', 'samba', 'rumba', 'pasoDoble', 'jive'],
+  standard: ['slowWaltz', 'tango', 'vienneseWaltz', 'slowFoxtrot', 'quickstep'],
+};
+
+export function clampTo({ min, max }: Limits, value: number): number {
+  return Math.max(min, Math.min(max, Math.round(value)));
+}
+
+export function createSetup(discipline: Discipline): SimulationSetup {
+  return {
+    discipline,
+    slots: FINAL_ORDER[discipline].map((danceId) => ({ danceId, trackId: null, durationSec: DEFAULT_DURATION_SEC })),
+    fadeSec: DEFAULT_FADE_SEC,
+    restSec: DEFAULT_REST_SEC,
+  };
+}
+
+export const createDrafts = (): SimulationDrafts => ({
+  discipline: 'latin',
+  drafts: { latin: createSetup('latin'), standard: createSetup('standard') },
+});
+
+export function editSlot(setup: SimulationSetup, danceId: DanceId, edit: Partial<SimulationSlot>): SimulationSetup {
+  return { ...setup, slots: setup.slots.map((slot) => (slot.danceId === danceId ? { ...slot, ...edit } : slot)) };
+}
+
+export function applyDurationToAll(setup: SimulationSetup, durationSec: number): SimulationSetup {
+  return { ...setup, slots: setup.slots.map((slot) => ({ ...slot, durationSec })) };
+}
+
+export function moveSlot(setup: SimulationSetup, from: number, to: number): SimulationSetup {
+  return { ...setup, slots: moveInArray(setup.slots, from, to) };
+}
+
+/** Repone el orden sin perder canciones ni duraciones. */
+export function resetOrder(setup: SimulationSetup): SimulationSetup {
+  const order = FINAL_ORDER[setup.discipline];
+  return { ...setup, slots: setup.slots.toSorted((a, b) => order.indexOf(a.danceId) - order.indexOf(b.danceId)) };
+}
+
+export function isDefaultOrder(setup: SimulationSetup): boolean {
+  return setup.slots.every((slot, index) => slot.danceId === FINAL_ORDER[setup.discipline][index]);
+}
+
+export type Random = () => number;
+
+/** Solo cuenta `danceId`: estar en una carpeta propia no hace elegible a un tema. */
+export function pickRandomTrack(
+  tracks: readonly Track[],
+  danceId: DanceId,
+  random: Random = Math.random,
+  currentId: string | null = null,
+): Track | null {
+  const candidates = tracksOfDance(tracks, danceId);
+  // Volver a sortear debe cambiar la canción, si hay con qué.
+  const others = candidates.filter((track) => track.id !== currentId);
+  const pool = others.length > 0 ? others : candidates;
+  return pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))] ?? null;
+}
+
+export function randomizeSlots(setup: SimulationSetup, tracks: readonly Track[], random: Random = Math.random): SimulationSetup {
+  return {
+    ...setup,
+    slots: setup.slots.map((slot) => ({
+      ...slot,
+      trackId: pickRandomTrack(tracks, slot.danceId, random, slot.trackId)?.id ?? null,
+    })),
+  };
+}
+
+export interface ResolvedSlot extends SimulationSlot {
+  track: Track | null;
+  /** Se había elegido una canción que se eliminó o cambió de baile. */
+  missing: boolean;
+  /** La canción es más corta que el baile: el baile termina con ella. */
+  short: boolean;
+  playsSec: number;
+}
+
+/** Diferencias menores vienen del redondeo de la duración informada. */
+const SHORT_TOLERANCE_SEC = 0.05;
+
+export function resolveSlots(setup: SimulationSetup, tracks: readonly Track[]): ResolvedSlot[] {
+  return setup.slots.map((slot) => {
+    const track = tracks.find(({ id, danceId }) => id === slot.trackId && danceId === slot.danceId) ?? null;
+    const short = track !== null && track.durationSec < slot.durationSec - SHORT_TOLERANCE_SEC;
+    return {
+      ...slot,
+      track,
+      missing: slot.trackId !== null && track === null,
+      short,
+      playsSec: short ? track.durationSec : slot.durationSec,
+    };
+  });
+}
+
+/** Sin descanso después del último baile. */
+export function totalSeconds(danceSeconds: readonly number[], restSec: number): number {
+  return danceSeconds.reduce((sum, seconds) => sum + seconds, 0) + restSec * Math.max(0, danceSeconds.length - 1);
+}

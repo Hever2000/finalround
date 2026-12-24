@@ -1,0 +1,71 @@
+import Dexie, { type EntityTable, type Table } from 'dexie';
+import type { Collection } from '@/domain/collection';
+import type { QueueState } from '@/domain/queue';
+import type { Settings } from '@/domain/settings';
+import type { SavedSimulation, SimulationDrafts } from '@/domain/simulation';
+import type { Track } from '@/domain/track';
+
+export interface AudioFileRow {
+  trackId: string;
+  blob: Blob;
+}
+
+/**
+ * Tapa de un tema, aparte de `tracks` para que listar no lea imágenes. La fila
+ * con `null` significa "revisado y sin tapa".
+ */
+export interface CoverRow {
+  trackId: string;
+  image: Blob | null;
+  thumb: Blob | null;
+  /** Solo mientras la revisión no terminó: cuántas veces se empezó. */
+  tries?: number;
+}
+
+export type SettingRow = { key: 'app'; value: Settings } | { key: 'simulatorDraft'; value: SimulationDrafts };
+
+export interface SavedPlayerState {
+  key: 'library';
+  queue: QueueState;
+  currentTime: number;
+  rate: number;
+  volume: number;
+}
+
+/** Tramo ya convertido de una simulación en curso. Se borra al terminarla. */
+export interface RenderPartRow {
+  renderId: string;
+  index: number;
+  blob: Blob;
+}
+
+export class FinalRoundDatabase extends Dexie {
+  tracks!: EntityTable<Track, 'id'>;
+  audioFiles!: EntityTable<AudioFileRow, 'trackId'>;
+  collections!: EntityTable<Collection, 'id'>;
+  settings!: Table<SettingRow, SettingRow['key']>;
+  playerState!: EntityTable<SavedPlayerState, 'key'>;
+  simulations!: EntityTable<SavedSimulation, 'id'>;
+  renderParts!: Table<RenderPartRow, [string, number]>;
+  covers!: EntityTable<CoverRow, 'trackId'>;
+
+  constructor(name = 'finalround') {
+    super(name);
+    // Para cambiar el esquema: agregar otra versión, sin tocar las anteriores.
+    // Sin índices únicos fuera de la clave primaria (fallo de WebKit, ver docs).
+    this.version(1).stores({
+      tracks: 'id, danceId, fingerprint, createdAt',
+      audioFiles: 'trackId',
+      collections: 'id, kind, *trackIds',
+      settings: 'key',
+      playerState: 'key',
+      simulations: 'id, createdAt',
+    });
+    // Solo suma una tabla: los datos de la versión 1 quedan como estaban.
+    this.version(2).stores({ renderParts: '[renderId+index], renderId' });
+    // También solo suma: las tapas de lo ya importado se buscan después, de a una.
+    this.version(3).stores({ covers: 'trackId, tries' });
+  }
+}
+
+export const db = new FinalRoundDatabase();

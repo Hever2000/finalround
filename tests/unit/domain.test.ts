@@ -1,0 +1,60 @@
+import { existsSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import type { Collection } from '@/domain/collection';
+import { DANCES, dancesOf } from '@/domain/dances';
+import { formatBytes, formatTime } from '@/domain/format';
+import { searchTracks, tracksOfCollection, unclassifiedTracks } from '@/domain/library';
+import { resolveLanguage } from '@/domain/settings';
+import { makeTrack } from '../helpers/tracks';
+
+const collection = (trackIds: string[]): Collection => ({
+  id: 'c', kind: 'folder', name: 'C', trackIds, createdAt: 0, updatedAt: 0,
+});
+
+describe('bailes', () => {
+  it('son cinco por disciplina', () => {
+    expect(dancesOf('latin')).toHaveLength(5);
+    expect(dancesOf('standard')).toHaveLength(5);
+  });
+  it('cada uno, y la canción sin baile, tiene su logo para la app y para la pantalla de bloqueo', () => {
+    for (const name of [...DANCES.map(({ id }) => id), 'song']) {
+      for (const extension of ['svg', 'png']) {
+        expect(existsSync(new URL(`../../public/logos/${name}.${extension}`, import.meta.url)), `${name}.${extension}`).toBe(true);
+      }
+    }
+  });
+});
+
+describe('biblioteca', () => {
+  const tracks = [
+    makeTrack({ id: '1', title: 'Canción del Alma', artist: 'Ana' }),
+    makeTrack({ id: '2', title: 'Песня', danceId: 'samba' }),
+    makeTrack({ id: '3', title: 'Otra' }),
+  ];
+  it('busca sin acentos ni mayúsculas, en varios campos y en cirílico', () => {
+    expect(searchTracks(tracks, 'ana CANCION').map(({ id }) => id)).toEqual(['1']);
+    expect(searchTracks(tracks, 'песн').map(({ id }) => id)).toEqual(['2']);
+    expect(searchTracks(tracks, '  ')).toHaveLength(3);
+  });
+  it('sin clasificar excluye bailes y colecciones', () => {
+    expect(unclassifiedTracks(tracks, [collection(['3'])]).map(({ id }) => id)).toEqual(['1']);
+  });
+  it('respeta el orden de la colección e ignora referencias rotas', () => {
+    expect(tracksOfCollection(tracks, collection(['3', 'x', '1'])).map(({ id }) => id)).toEqual(['3', '1']);
+  });
+});
+
+it('formatea tiempos y tamaños', () => {
+  expect(formatTime(0)).toBe('0:00');
+  expect(formatTime(125.9)).toBe('2:05');
+  expect(formatTime(3725)).toBe('1:02:05');
+  expect(formatTime(Number.NaN)).toBe('0:00');
+  expect(formatBytes(1_500_000, 'en')).toBe('1.5 MB');
+});
+
+it('resuelve el idioma del dispositivo', () => {
+  expect(resolveLanguage('auto', ['ru-RU', 'en'])).toBe('ru');
+  expect(resolveLanguage('auto', ['fr', 'es-AR'])).toBe('es');
+  expect(resolveLanguage('auto', ['fr'])).toBe('en');
+  expect(resolveLanguage('es', ['ru'])).toBe('es');
+});
