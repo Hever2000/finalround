@@ -1,6 +1,6 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
+import { logoUrl } from '@/domain/logos';
 import type { Track } from '@/domain/track';
-import { DanceLogo } from '@/ui/DanceLogo';
 import { coverUrl, watchCover, type CoverSize } from './coverCache';
 
 const nothing = () => () => undefined;
@@ -16,8 +16,18 @@ interface ArtworkProps {
 export function Artwork({ track, size = 'thumb', className = 'size-10' }: ArtworkProps) {
   const id = track?.id;
   const subscribe = useCallback((listener: () => void) => (id ? watchCover(id, size, listener) : nothing()), [id, size]);
-  const url = useSyncExternalStore(subscribe, () => (id ? coverUrl(id, size) : null));
+  // Mientras se lee la pedida sirve la del otro tamaño, que suele estar a mano al pasar de la barra al reproductor.
+  const url = useSyncExternalStore(subscribe, () => (id ? (coverUrl(id, size) ?? coverUrl(id, size === 'thumb' ? 'image' : 'thumb')) : null));
   const [broken, setBroken] = useState<string | null>(null);
-  if (!url || url === broken) return <DanceLogo danceId={track?.danceId ?? null} className={className} />;
-  return <img src={url} alt="" draggable={false} data-cover="" onError={() => setBroken(url)} className={`artwork ${className}`} />;
+  const cover = url === broken ? null : url;
+  // Siempre el mismo <img>: si se reemplazara al llegar la tapa, el navegador cortaría la transición que lo está animando.
+  return (
+    <img
+      src={cover ?? logoUrl(track?.danceId ?? null)}
+      alt=""
+      draggable={false}
+      onError={() => setBroken(cover)}
+      className={`artwork ${className}`}
+    />
+  );
 }

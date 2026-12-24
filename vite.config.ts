@@ -77,9 +77,9 @@ export default defineConfig({
         theme_color: '#0e1633',
         categories: ['music', 'sports'],
         icons: [
-          { src: '/icons/couple-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: '/icons/couple-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: '/icons/couple-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: '/icons/dancers-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icons/dancers-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/icons/dancers-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
     }),
