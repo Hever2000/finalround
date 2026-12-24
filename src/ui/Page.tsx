@@ -16,7 +16,7 @@ export function PageHeader({ title, backTo, meta, actions }: PageHeaderProps) {
   return (
     <header className="mb-6">
       {backTo && (
-        <Link to={backTo} className="-ml-2 mb-1 inline-flex min-h-11 items-center gap-1 pr-3 text-sm text-muted hover:text-text">
+        <Link to={backTo} viewTransition className="-ml-2 mb-1 inline-flex min-h-11 items-center gap-1 pr-3 text-sm text-muted hover:text-text">
           <BackIcon className="size-5" />
           {t('common.back')}
         </Link>

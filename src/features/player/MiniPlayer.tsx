@@ -28,10 +28,11 @@ export function MiniPlayer() {
       />
       <Link
         to="/player"
+        viewTransition
         aria-label={`${t('player.open')}: ${track?.title ?? ''}`}
         className="flex h-full min-w-0 flex-1 items-center gap-3"
       >
-        <Artwork track={track} className="size-11" />
+        <Artwork track={track} className="player-art size-11" />
         <span className="min-w-0">
           <span className="block truncate text-[0.9375rem] font-semibold">{track?.title ?? t('player.deletedTrack')}</span>
           <span className="block truncate text-sm text-muted">

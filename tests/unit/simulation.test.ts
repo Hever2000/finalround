@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DURATION_LIMITS, applyDurationToAll, clampTo, createSetup, editSlot, isDefaultOrder, moveSlot, pickRandomTrack,
-  randomizeSlots, resetOrder, resolveSlots, totalSeconds,
+  isRestTrackMissing, randomizeSlots, resetOrder, resolveSlots, totalSeconds, upgradeSetup,
 } from '@/domain/simulation';
 import { parseTime } from '@/domain/format';
 import { buildTimeline, positionAt, previousTarget, skipTarget } from '@/domain/timeline';
@@ -14,6 +14,22 @@ describe('configuración', () => {
     expect(order(createSetup('latin'))).toEqual(['chaChaCha', 'samba', 'rumba', 'pasoDoble', 'jive']);
     expect(order(createSetup('standard'))).toEqual(['slowWaltz', 'tango', 'vienneseWaltz', 'slowFoxtrot', 'quickstep']);
     expect(createSetup('latin').slots.every(({ durationSec }) => durationSec === 90)).toBe(true);
+    expect(createSetup('latin')).toMatchObject({ restSec: 10, restSound: { kind: 'silence' } });
+  });
+
+  it('al actualizar quita el fade, suma el silencio y conserva lo demás', () => {
+    const { restSound, ...rest } = editSlot(createSetup('latin'), 'jive', { trackId: 'j', durationSec: 75 });
+    expect(restSound).toEqual({ kind: 'silence' });
+    const upgraded = upgradeSetup({ ...rest, fadeSec: 12, restSec: 30 });
+    expect(upgraded).toEqual({ ...rest, restSec: 30, restSound: { kind: 'silence' } });
+  });
+
+  it('avisa si la canción del descanso se eliminó', () => {
+    const setup = createSetup('latin');
+    const tracks = [makeTrack({ id: 'a', danceId: null })];
+    expect(isRestTrackMissing(setup, tracks)).toBe(false);
+    expect(isRestTrackMissing({ ...setup, restSound: { kind: 'track', trackId: 'a' } }, tracks)).toBe(false);
+    expect(isRestTrackMissing({ ...setup, restSound: { kind: 'track', trackId: 'x' } }, tracks)).toBe(true);
   });
 
   it('restablecer el orden conserva canciones y duraciones', () => {

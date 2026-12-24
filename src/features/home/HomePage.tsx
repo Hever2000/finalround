@@ -8,6 +8,7 @@ import { Button } from '@/ui/Button';
 import { DanceLogo } from '@/ui/DanceLogo';
 import { ImportIcon } from '@/ui/icons';
 import { EmptyState, PageHeader, SectionTitle } from '@/ui/Page';
+import { useEntrance } from '@/ui/useEntrance';
 
 const LIST_SIZE = 5;
 
@@ -49,7 +50,7 @@ function Shelf({ title, tracks, to }: { title: string; tracks: readonly Track[];
     <section>
       <SectionTitle
         action={
-          <Link to={to} aria-label={`${t('home.seeAll')}: ${title}`} className="inline-flex min-h-11 items-center text-sm text-muted hover:text-text">
+          <Link to={to} viewTransition aria-label={`${t('home.seeAll')}: ${title}`} className="inline-flex min-h-11 items-center text-sm text-muted hover:text-text">
             {t('home.seeAll')}
           </Link>
         }
@@ -70,11 +71,12 @@ const TILE =
 /** Cada baile lleva a su lista; los que no tienen canciones se ven apagados. */
 function DanceFloor({ tracks }: { tracks: readonly Track[] }) {
   const { t } = useTranslation();
+  const entrance = useEntrance();
   return (
     <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-1 lg:grid-cols-2 lg:gap-4">
       {DISCIPLINES.map((discipline) => (
         <section key={discipline} aria-label={t(`disciplines.${discipline}`)}>
-          <ul className="grid h-full gap-1.5 sm:grid-cols-5">
+          <ul className={`${entrance} grid h-full gap-1.5 sm:grid-cols-5`}>
             {dancesOf(discipline).map((dance) => {
               const name = t(`dances.${dance.id}`);
               const count = tracksOfDance(tracks, dance.id).length;
@@ -82,6 +84,7 @@ function DanceFloor({ tracks }: { tracks: readonly Track[] }) {
                 <li key={dance.id}>
                   <Link
                     to={`/library/dance/${dance.id}`}
+                    viewTransition
                     state={FROM_HOME}
                     aria-label={`${name}: ${count > 0 ? t('common.songs', { count }) : t('home.danceEmpty')}`}
                     className={`${TILE} ${count > 0 ? 'bg-surface hover:bg-raised' : 'text-muted ring-1 ring-line ring-inset hover:bg-surface [&>img]:opacity-45'}`}

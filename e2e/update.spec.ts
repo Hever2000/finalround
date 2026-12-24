@@ -17,6 +17,8 @@ const TYPES: Record<string, string> = {
   '.css': 'text/css',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.mp3': 'audio/mpeg',
   '.woff2': 'font/woff2',
   '.webmanifest': 'application/manifest+json',
 };

@@ -1,10 +1,7 @@
 import type { DanceId } from '@/domain/dances';
+import { logoUrl } from '@/domain/logos';
 
-/**
- * Logo de un baile, o el neutro si no hay baile. Es un archivo aparte y no SVG
- * en línea: una lista larga repite la imagen, no sus trazos. Los dibuja
- * scripts/generate-logos.mjs. Decorativo: el nombre siempre va al lado.
- */
+/** Imagen de un baile, o la neutra si no hay baile. Decorativa: el nombre siempre va al lado. */
 export function DanceLogo({ danceId, className = 'size-10' }: { danceId: DanceId | null; className?: string }) {
-  return <img src={`/logos/${danceId ?? 'song'}.svg`} alt="" draggable={false} className={`artwork ${className}`} />;
+  return <img src={logoUrl(danceId)} alt="" draggable={false} className={`artwork ${className}`} />;
 }

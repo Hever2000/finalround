@@ -15,7 +15,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export function buttonClass(variant: Variant = 'primary'): string {
-  return `inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 py-2 text-[0.9375rem] font-semibold transition disabled:opacity-40 [&>svg]:size-5 [&>svg]:shrink-0 ${VARIANTS[variant]}`;
+  return `inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 py-2 text-[0.9375rem] font-semibold transition enabled:active:scale-[0.97] disabled:opacity-40 [&>svg]:size-5 [&>svg]:shrink-0 ${VARIANTS[variant]}`;
 }
 
 export function Button({ variant = 'primary', icon, children, className = '', ...props }: ButtonProps) {
@@ -40,7 +40,7 @@ export function IconButton({ label, children, className = '', ...props }: IconBu
       title={label}
       {...props}
       aria-label={label}
-      className={`grid size-11 shrink-0 place-items-center rounded-full transition hover:bg-raised disabled:opacity-35 disabled:hover:bg-transparent ${className}`}
+      className={`grid size-11 shrink-0 place-items-center rounded-full transition enabled:active:scale-90 hover:bg-raised disabled:opacity-35 disabled:hover:bg-transparent ${className}`}
     >
       {children}
     </button>

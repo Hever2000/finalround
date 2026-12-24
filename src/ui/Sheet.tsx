@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, IconButton } from './Button';
 import { CloseIcon } from './icons';
+import { playSheetExit } from './sheetExit';
 
 interface SheetProps {
   title: string;
@@ -15,13 +16,21 @@ interface SheetProps {
 export function Sheet({ title, onClose, children, footer }: SheetProps) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
-  useEffect(() => {
+  // Antes de que React quite el panel: así `close()` puede devolver el foco.
+  useLayoutEffect(() => {
     const dialog = ref.current;
+    const content = scroller.current;
+    if (!dialog || !content) return;
     // `<dialog>` nativo: atrapa el foco y lo devuelve al cerrar.
-    if (dialog && !dialog.open) dialog.showModal();
-    return () => dialog?.close();
+    if (!dialog.open) dialog.showModal();
+    return () => {
+      const { scrollTop } = content;
+      dialog.close();
+      playSheetExit(dialog, content, scrollTop);
+    };
   }, []);
 
   return (
@@ -48,7 +57,7 @@ export function Sheet({ title, onClose, children, footer }: SheetProps) {
             <CloseIcon />
           </IconButton>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">{children}</div>
+        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">{children}</div>
         {footer && <footer className="flex flex-wrap justify-end gap-2 px-5 pt-1 pb-5">{footer}</footer>}
       </div>
     </dialog>

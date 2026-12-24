@@ -47,9 +47,9 @@ export default defineConfig({
       injectRegister: false,
       registerType: 'prompt',
       strategies: 'generateSW',
-      includeAssets: ['icons/*.png', 'icons/*.svg', 'fonts/*.woff2', 'theme-init.js'],
+      includeAssets: ['icons/*.png', 'fonts/*.woff2', 'theme-init.js'],
       workbox: {
-        globPatterns: ['**/*.{js,css,html,woff2,svg,png}'],
+        globPatterns: ['**/*.{js,css,html,woff2,svg,png,jpg,mp3}'],
         globIgnores: ['assets/404.html'],
         // Corre al generar sw.js, con el index.html ya escrito.
         manifestTransforms: [
@@ -77,9 +77,9 @@ export default defineConfig({
         theme_color: '#0e1633',
         categories: ['music', 'sports'],
         icons: [
-          { src: '/icons/app-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: '/icons/app-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: '/icons/app-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: '/icons/couple-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icons/couple-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/icons/couple-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
     }),

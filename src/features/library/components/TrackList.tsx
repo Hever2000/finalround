@@ -3,6 +3,7 @@ import { currentItem } from '@/domain/queue';
 import type { Track } from '@/domain/track';
 import { player, usePlayer } from '@/features/player';
 import { SortableList } from '@/ui/SortableList';
+import { useEntrance } from '@/ui/useEntrance';
 import { TrackActions } from '../sheets/TrackActions';
 import { TrackRow } from './TrackRow';
 
@@ -16,6 +17,7 @@ export interface TrackListProps {
 /** Tocar un tema reproduce la lista completa desde ahí. */
 export function TrackList({ tracks, collectionId, onMove }: TrackListProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const entrance = useEntrance();
   const currentTrackId = usePlayer((state) => currentItem(state.queue)?.trackId);
   const selected = tracks.find((track) => track.id === selectedId);
   const ids = tracks.map((track) => track.id);
@@ -37,7 +39,7 @@ export function TrackList({ tracks, collectionId, onMove }: TrackListProps) {
           {(track, handle, index) => row(track, index, handle)}
         </SortableList>
       ) : (
-        <ul className="-mx-2">
+        <ul className={`${entrance} -mx-2`}>
           {tracks.map((track, index) => (
             <li key={track.id} className="[contain-intrinsic-size:auto_60px] [content-visibility:auto]">
               {row(track, index)}

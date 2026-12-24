@@ -121,41 +121,44 @@ La velocidad pertenece al elemento, no a la sesión: quien recupera el elemento 
 
 ## Logos y tapas
 
-- El icono de la app (`scripts/generate-icons.mjs`, `npm run icons`) es una bailarina en giro sobre los surcos de un disco. Los tamaños chicos van sin surcos. Si cambia el dibujo, cambiar los nombres de archivo: teléfonos y navegadores guardan el icono por dirección.
-- `scripts/generate-logos.mjs` (`npm run logos`) dibuja los diez logos y el neutro en `public/logos`. SVG para la app, PNG de 512 px para los controles del sistema, que no aceptan SVG de forma confiable. Todo es dibujo propio.
-- Un sistema único: bandera simplificada a sangre y, encima, el emblema del baile con borde blanco. Las esquinas las redondea `.artwork`.
+- `scripts/crop-images.mjs` (`npm run images -- <carpeta>`) recorta el icono de la app y las imágenes de nueve bailes. Los originales no están en el repo. Solo recorta y achica. Si cambia el icono, cambiar los nombres de archivo: teléfonos y navegadores lo guardan por dirección.
+- `scripts/generate-logos.mjs` (`npm run logos`) dibuja los dos que no son foto ni bandera: Cha-Cha-Cha y la canción sin baile. SVG para la app, PNG para los controles del sistema, que no aceptan SVG de forma confiable.
+- `domain/logos` sabe qué archivo y qué tipo le toca a cada baile. Las esquinas las redondea `.artwork`.
 
-| Baile | Bandera | Emblema |
-|---|---|---|
-| Samba | Brasil | Pandeiro, en el lugar del disco azul |
-| Cha-Cha-Cha | Cuba, horizontal | Maracas |
-| Rumba | Cuba, vertical | Conga con un corazón |
-| Paso Doble | España | Toro |
-| Jive | Estados Unidos, franjas | Disco de vinilo |
-| Vals Inglés | Inglaterra | Rosa Tudor |
-| Tango | Argentina, con su sol | Bandoneón |
-| Vals Vienés | Austria | Violín y arco |
-| Slow Foxtrot | Estados Unidos, estrellas | Galera y bastón |
-| Quickstep | Reino Unido | Zapatos de dos tonos |
+| Imagen | Bailes |
+|---|---|
+| Foto (JPEG) | Rumba, Vals Inglés, Tango, Slow Foxtrot, Quickstep |
+| Bandera (PNG) | Samba, Paso Doble, Jive, Vals Vienés |
+| Dibujo (SVG y PNG) | Cha-Cha-Cha, sin baile |
 
 - `ui/DanceLogo` muestra el logo de un baile. `features/artwork` muestra el de una canción: su tapa o, si no tiene, el logo de su baile actual.
 - **Extracción.** Importar no espera a la tapa. `core/covers` recorre después, de a uno, los temas sin fila en `covers`: así entran también los que ya estaban en la biblioteca. Si la app se cierra, sigue al reabrir. Antes de abrir cada imagen anota el intento, y no hay un tercero.
 - Una tapa dañada, enorme o ilegible cuenta como "sin tapa".
 - `coverCache` lee la base una vez por lista, comparte la URL entre vistas y la revoca 10 segundos después de la última.
-- En los controles del sistema van la tapa y, de respaldo, el PNG del baile. En una simulación, el logo del baile que suena; en el descanso, el del próximo.
+- En los controles del sistema van la tapa y, de respaldo, la imagen del baile. En una simulación, el logo del baile que suena; en el descanso, el del próximo.
+
+## Animaciones
+
+- **Pantallas:** View Transitions, con `viewTransition` de React Router. `app/useNavigationMotion.ts` marca en `<html data-nav>` si se abre o se cierra el reproductor o si es otro cambio, y `index.css` elige la animación. Un navegador sin soporte navega sin animar.
+- La tapa (`.player-art`) existe una sola vez por pantalla: en la barra o en el reproductor. Por eso el navegador la lleva de una a la otra.
+- **Arrastrar para cerrar:** `features/player/dragToClose.ts` decide y `useDragToClose.ts` mueve `main`. Solo desde el panel del reproductor, con la página arriba del todo, y nunca desde un control deslizante. Mientras se arrastra se ve el fondo: la pantalla de abajo recién existe al volver.
+- **Paneles:** al cerrarse, `ui/sheetExit.ts` anima el panel ya quitado como una imagen inerte. El estado y el foco no esperan.
+- **Listas:** `ui/useEntrance.ts`, solo al montarlas y solo las primeras 12 filas.
+- Durante una transición (hasta 360 ms) el navegador no entrega los toques. Con «Reducir movimiento» no hay ninguna; las e2e corren así, salvo `player-motion.spec.ts`.
 
 ## Simulador
 
 | Pieza | Responsabilidad |
 |---|---|
 | `domain/simulation.ts` | Configuración, orden de la final, sorteo (con azar inyectable), total |
+| `domain/restSound.ts` | Qué suena en el descanso. `BUILTIN_SOUNDS` lista los sonidos incluidos que ya tienen archivo |
 | `domain/timeline.ts` | Tabla de tramos en muestras; tramo en un instante, saltar y volver |
 | `core/render` | Arma el WAV: decodifica, convierte en un worker, guarda tramos y los une |
 | `features/simulator/SimulationController.ts` | Estados, sesión de audio, metadatos y limpieza |
 
 ### Render
 
-La simulación completa es **un solo WAV** de 16 bits y 44,1 kHz, con fades y silencios grabados. Con la pantalla bloqueada sigue sonando sin que corra JavaScript.
+La simulación completa es **un solo WAV** de 16 bits y 44,1 kHz, con fades y descansos grabados. Con la pantalla bloqueada sigue sonando sin que corra JavaScript.
 
 1. Decodifica una canción por vez y se queda solo con el tramo que suena.
 2. El tramo se transfiere a un worker, que aplica el fade (coseno, igual potencia, cero exacto al final) y convierte a PCM.
@@ -164,7 +167,10 @@ La simulación completa es **un solo WAV** de 16 bits y 44,1 kHz, con fades y si
 
 - Los límites se calculan en muestras enteras, sin redondeo acumulado.
 - Una canción más corta que el baile termina el baile. No se repite ni se rellena, y el fade cae sobre su final real.
-- Con fade 0 el corte es seco.
+- El fade es siempre de 5 s (`FADE_SEC`), también en las finales guardadas antes de la 0.2.
+- **Sonido del descanso.** Se decodifica una vez, después de las canciones, y el mismo tramo se repite en cada descanso. Si es más corto, sigue el silencio; si es más largo, baja en 3 s (o la mitad del descanso) y termina en cero con él. No cambia el largo del WAV ni el espacio que se calcula. Si falta o no se puede leer, el descanso queda mudo y se avisa: nunca frena la final.
+- Los sonidos incluidos están en `public/sounds`, con su licencia en `LICENSE.txt`, y van al precaché.
+- La versión 4 de la base pasó los borradores con 30 s de descanso, el valor anterior, a 10 s. Corre una sola vez y no toca los descansos de las finales guardadas con nombre.
 - Si el estéreo no entra en el espacio libre (más 10 MB de margen), o si el disco se llena al escribir, se prepara en mono y se avisa. Si tampoco entra, no empieza.
 - Los temporales se borran al terminar, cancelar o fallar, y al abrir la app si hubo un cierre inesperado. Un Web Lock evita que otra pestaña borre los de una simulación en curso.
 

@@ -32,8 +32,8 @@ test('tapa del archivo si la tiene; si no, el logo del baile, que cambia con él
   await expect(artworkOf(page, 'Con tapa')).toHaveAttribute('src', /^blob:/);
   // Llega reducida para la lista, y se ve de verdad.
   expect(await artworkOf(page, 'Con tapa').evaluate((image: HTMLImageElement) => image.decode().then(() => image.naturalWidth))).toBe(128);
-  await expect(artworkOf(page, 'Tapa rota')).toHaveAttribute('src', '/logos/samba.svg');
-  await expect(artworkOf(page, 'Sin tapa')).toHaveAttribute('src', '/logos/samba.svg');
+  await expect(artworkOf(page, 'Tapa rota')).toHaveAttribute('src', '/logos/samba.png');
+  await expect(artworkOf(page, 'Sin tapa')).toHaveAttribute('src', '/logos/samba.png');
 
   await page.getByRole('button', { name: 'Reproducir Con tapa' }).click();
   await expect.poll(() => systemArtwork(page)).toEqual([expect.stringMatching(/^blob:/), expect.stringContaining('samba.png')]);
@@ -51,8 +51,8 @@ test('tapa del archivo si la tiene; si no, el logo del baile, que cambia con él
   await page.getByRole('button', { name: 'Editar datos' }).click();
   await page.getByRole('dialog').getByLabel('Baile', { exact: true }).selectOption({ label: 'Rumba' });
   await page.getByRole('button', { name: 'Guardar' }).click();
-  await expect.poll(() => systemArtwork(page)).toEqual([expect.stringMatching(/rumba\.png$/)]);
-  await expect(page.getByRole('region', { name: 'Reproductor' }).locator('img')).toHaveAttribute('src', '/logos/rumba.svg');
+  await expect.poll(() => systemArtwork(page)).toEqual([expect.stringMatching(/rumba\.jpg$/)]);
+  await expect(page.getByRole('region', { name: 'Reproductor' }).locator('img')).toHaveAttribute('src', '/logos/rumba.jpg');
   await expectAdvancing(page);
 });
 
@@ -103,7 +103,7 @@ test('una biblioteca de la versión anterior se conserva entera, y recibe sus ta
 
   await page.goto('/library/dance/samba');
   await expect(artworkOf(page, 'Tema viejo 0')).toHaveAttribute('src', /^blob:/);
-  await expect(artworkOf(page, 'Tema viejo 1')).toHaveAttribute('src', '/logos/samba.svg');
+  await expect(artworkOf(page, 'Tema viejo 1')).toHaveAttribute('src', '/logos/samba.png');
   await page.getByRole('button', { name: 'Más acciones para Tema viejo 1' }).click();
   await expect(page.getByRole('dialog')).toContainText('51 BPM');
   await page.keyboard.press('Escape');

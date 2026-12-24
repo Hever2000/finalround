@@ -5,21 +5,24 @@ import { formatTime } from '@/domain/format';
 import {
   DEFAULT_DURATION_SEC,
   DURATION_LIMITS,
-  FADE_LIMITS,
+  FADE_SEC,
   REST_LIMITS,
   applyDurationToAll,
+  isRestTrackMissing,
   resolveSlots,
   totalSeconds,
   type ResolvedSlot,
 } from '@/domain/simulation';
+import type { Track } from '@/domain/track';
 import { useLibrary } from '@/features/library';
 import { Button } from '@/ui/Button';
-import { AlertIcon, PlayIcon } from '@/ui/icons';
+import { AlertIcon, ForwardIcon, PlayIcon } from '@/ui/icons';
 import { PageHeader, SectionTitle } from '@/ui/Page';
 import { Segmented } from '@/ui/Segmented';
 import { simulation, useSimulation } from '../simulation';
 import { selectDiscipline, updateSetup, useSetupStore } from '../setupStore';
 import { DurationField } from './DurationField';
+import { RestSoundSheet } from './RestSoundSheet';
 import { SavedSetups } from './SavedSetups';
 import { SlotList } from './SlotList';
 
@@ -37,7 +40,7 @@ export function SetupView() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <SlotList setup={setup} slots={slots} tracks={library.tracks} />
         <div className="space-y-8">
-          <Timing />
+          <Timing tracks={library.tracks} />
           <StartPanel slots={slots} />
           <SavedSetups setup={setup} />
         </div>
@@ -71,9 +74,9 @@ function FailureNotice() {
   );
 }
 
-function Timing() {
+function Timing({ tracks }: { tracks: readonly Track[] }) {
   const { t } = useTranslation();
-  const { fadeSec, restSec } = useSetupStore((state) => state.drafts[state.discipline]);
+  const { restSec } = useSetupStore((state) => state.drafts[state.discipline]);
   const [duration, setDuration] = useState(DEFAULT_DURATION_SEC);
   return (
     <section>
@@ -83,26 +86,52 @@ function Timing() {
         {t('simulator.applyToAll')}
       </Button>
       <DurationField
-        label={t('simulator.fade')}
-        value={fadeSec}
-        limits={FADE_LIMITS}
-        step={1}
-        onChange={(seconds) => updateSetup((setup) => ({ ...setup, fadeSec: seconds }))}
-      />
-      <DurationField
         label={t('simulator.restBetween')}
         value={restSec}
         limits={REST_LIMITS}
         step={5}
         onChange={(seconds) => updateSetup((setup) => ({ ...setup, restSec: seconds }))}
       />
+      <RestSoundField tracks={tracks} />
     </section>
+  );
+}
+
+function RestSoundField({ tracks }: { tracks: readonly Track[] }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const setup = useSetupStore((state) => state.drafts[state.discipline]);
+  const { restSec, restSound } = setup;
+  if (restSec === 0) return <p className="text-sm text-muted">{t('simulator.restSoundOff')}</p>;
+
+  const missing = isRestTrackMissing(setup, tracks);
+  const name =
+    restSound.kind === 'track'
+      ? tracks.find(({ id }) => id === restSound.trackId)?.title
+      : t(`simulator.restSounds.${restSound.kind === 'builtin' ? restSound.id : 'silence'}`);
+  const label = t('simulator.restSound');
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={`${label}: ${missing ? t('simulator.restSoundMissing') : name}`}
+        className="-mx-2 flex min-h-13 w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-md px-2 text-left hover:bg-surface"
+        data-testid="rest-sound"
+      >
+        <span className="shrink-0">{label}</span>
+        {!missing && <span className="min-w-0 flex-1 truncate text-right text-muted">{name}</span>}
+        <ForwardIcon className="size-5 shrink-0 text-muted" />
+      </button>
+      {missing && <p className="text-sm text-danger">{t('simulator.restSoundMissing')}</p>}
+      {open && <RestSoundSheet value={restSound} tracks={tracks} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 
 function StartPanel({ slots }: { slots: readonly ResolvedSlot[] }) {
   const { t } = useTranslation();
-  const { fadeSec, restSec } = useSetupStore((state) => state.drafts[state.discipline]);
+  const { restSec, restSound } = useSetupStore((state) => state.drafts[state.discipline]);
   const songs = slots.flatMap(({ track, danceId, durationSec, playsSec }) =>
     track ? [{ trackId: track.id, danceId, title: track.title, artist: track.artist, durationSec, playsSec }] : [],
   );
@@ -123,7 +152,7 @@ function StartPanel({ slots }: { slots: readonly ResolvedSlot[] }) {
         className="mt-3 w-full"
         icon={<PlayIcon />}
         disabled={pending > 0}
-        onClick={() => simulation.start({ songs, fadeSec, restSec })}
+        onClick={() => simulation.start({ songs, fadeSec: FADE_SEC, restSec, restSound })}
       >
         {t('simulator.start')}
       </Button>

@@ -13,6 +13,8 @@ export default defineConfig({
     channel: 'chrome',
     locale: 'es-AR',
     viewport: { width: 390, height: 844 },
+    // Durante una transición el navegador no entrega los toques: solo player-motion.spec.ts las prueba.
+    contextOptions: { reducedMotion: 'reduce' },
     trace: 'retain-on-failure',
   },
   webServer: {

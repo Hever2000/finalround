@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { setFavorite } from '@/core/db';
@@ -11,6 +12,7 @@ import { SeekBar } from './components/SeekBar';
 import { SpeedControl, VolumeControl } from './components/SpeedControl';
 import { NextButton, PlayButton, PreviousButton, RepeatButton, ShuffleButton } from './components/Transport';
 import { player, usePlayer } from './player';
+import { useDragToClose } from './useDragToClose';
 import { useCurrentTrack } from './useQueueTracks';
 
 export function PlayerPage() {
@@ -46,14 +48,18 @@ function NowPlaying() {
   const track = useCurrentTrack();
   const dance = track?.danceId ? getDance(track.danceId) : null;
 
+  // Al volver, el router repite la transición con la que se abrió.
   // Entrando directo a esta ruta no hay a dónde volver.
   const close = () => {
     if (window.history.state?.idx > 0) void navigate(-1);
-    else void navigate('/');
+    else void navigate('/', { viewTransition: true });
   };
+  const area = useRef<HTMLElement>(null);
+  useDragToClose(area, close);
 
   return (
     <section
+      ref={area}
       aria-label={t('player.region')}
       className="relative flex h-player flex-col short:-mt-4 short:grid short:grid-cols-[auto_minmax(0,2fr)_minmax(0,3fr)] short:gap-x-4 lg:sticky lg:top-10 lg:self-start"
     >
@@ -65,7 +71,7 @@ function NowPlaying() {
         <Artwork
           track={track}
           size="image"
-          className="size-[min(100cqw-5.5rem,100cqh,28rem)] short:size-[min(100cqw,100cqh-1rem)]"
+          className="player-art size-[min(100cqw-5.5rem,100cqh,28rem)] short:size-[min(100cqw,100cqh-1rem)]"
         />
       </div>
       <div className="pt-4 short:self-center short:pt-0">

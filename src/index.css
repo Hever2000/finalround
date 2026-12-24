@@ -27,6 +27,7 @@
   --danger: #ff9a8f;
   --nav-height: 3.75rem;
   --mini-height: 4rem;
+  --ease-screen: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 :root[data-theme='light'] {
@@ -86,6 +87,11 @@
   }
   button:disabled {
     cursor: default;
+  }
+  /* Respuesta al dedo en filas y tarjetas; los botones además se achican. */
+  a[href]:active,
+  button:enabled:active {
+    opacity: 0.75;
   }
   :focus-visible {
     outline: 2px solid var(--text);
@@ -184,8 +190,70 @@
   }
 
   .sheet {
-    animation: sheet-in 200ms ease-out;
+    animation: sheet-in 280ms var(--ease-screen);
   }
+  .sheet::backdrop {
+    animation: fade-in 200ms ease-out;
+  }
+  /* El panel que se cerró (ui/sheetExit.ts). Debajo de cualquier otro que se abra. */
+  .sheet-exit {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    pointer-events: none;
+  }
+  .sheet-exit > div {
+    position: absolute;
+    inset: 0;
+    background: rgb(4 8 22 / 65%);
+    animation: fade-out 200ms ease-out both;
+  }
+  .sheet-exit > .sheet {
+    position: fixed;
+    inset: 0;
+    height: fit-content;
+    animation: sheet-out 200ms ease-in both;
+  }
+  .toast {
+    animation: rise 200ms ease-out;
+  }
+
+  /* Filas que entran escalonadas (ui/useEntrance.ts). Solo las primeras: una lista larga no espera. */
+  .entrance > li:nth-child(-n + 12) {
+    animation: rise 260ms ease-out backwards;
+    animation-delay: calc(var(--row, 0) * 25ms);
+  }
+  .entrance > li:nth-child(2) { --row: 1; }
+  .entrance > li:nth-child(3) { --row: 2; }
+  .entrance > li:nth-child(4) { --row: 3; }
+  .entrance > li:nth-child(5) { --row: 4; }
+  .entrance > li:nth-child(6) { --row: 5; }
+  .entrance > li:nth-child(7) { --row: 6; }
+  .entrance > li:nth-child(8) { --row: 7; }
+  .entrance > li:nth-child(9) { --row: 8; }
+  .entrance > li:nth-child(10) { --row: 9; }
+  .entrance > li:nth-child(11) { --row: 10; }
+  .entrance > li:nth-child(12) { --row: 11; }
+  /* Al abrir o cerrar el reproductor se mueve él, no lo que hay debajo. */
+  :root:is([data-nav='player-open'], [data-nav='player-close']) .entrance > li {
+    animation: none;
+  }
+
+  .nav-indicator {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: flex;
+    justify-content: center;
+    width: 20%;
+    /* Alinea la píldora con los iconos: icono (1.75rem), separación y texto, centrados. */
+    padding-top: calc((var(--nav-height) - 2.90625rem) / 2);
+    transition: transform 260ms var(--ease-screen), opacity 160ms ease-out;
+  }
+  /* El icono cambia de color cuando la píldora llega, sin fundido. */
+  .nav-icon {
+    transition: color 0s 90ms;
+  }
+
   /* Logo o tapa. El borde separa del fondo las imágenes claras en el tema claro. */
   .artwork {
     flex-shrink: 0;
@@ -200,12 +268,98 @@
 }
 
 @keyframes sheet-in {
-  from { transform: translateY(24px); opacity: 0; }
+  from { transform: translateY(min(100%, 12rem)); opacity: 0; }
+}
+@keyframes sheet-out {
+  to { transform: translateY(min(100%, 12rem)); opacity: 0; }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+@keyframes fade-out {
+  to { opacity: 0; }
+}
+/* `translate` y no `transform`: las filas ordenables ya usan el segundo. */
+@keyframes rise {
+  from { translate: 0 10px; opacity: 0; }
+}
+@keyframes player-in {
+  from { transform: translateY(100dvh); }
+}
+@keyframes player-out {
+  to { transform: translateY(100dvh); }
+}
+
+/*
+ * Cambios de pantalla (View Transitions). Sin soporte, se navega sin animar.
+ * `data-nav` lo pone app/useNavigationMotion.ts. La barra inferior y la tapa
+ * van aparte: la primera no se mueve y la segunda crece de una barra a la otra.
+ */
+.player-screen {
+  min-height: 100dvh;
+  background: var(--bg);
+  view-transition-name: player;
+}
+.player-art {
+  view-transition-name: player-art;
+}
+.mini-bar {
+  view-transition-name: mini-bar;
+}
+.bottom-nav {
+  view-transition-name: bottom-nav;
+}
+
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 160ms;
+}
+/* Sin esto, lo que aparece nuevo tapa a lo que ya estaba: el reproductor cubriría la tapa que crece. */
+::view-transition-group(player) { z-index: 1; }
+::view-transition-group(mini-bar) { z-index: 2; }
+::view-transition-group(player-art) { z-index: 3; }
+::view-transition-group(bottom-nav) { z-index: 4; }
+::view-transition-group(bottom-nav),
+::view-transition-group(mini-bar),
+::view-transition-group(player),
+::view-transition-new(bottom-nav),
+::view-transition-new(mini-bar) {
+  animation: none;
+}
+::view-transition-old(bottom-nav),
+::view-transition-old(mini-bar) {
+  display: none;
+}
+:root[data-nav='player-open'] {
+  &::view-transition-old(root) { animation: none; }
+  &::view-transition-new(root) { display: none; }
+  &::view-transition-new(player) { animation: player-in 360ms var(--ease-screen); }
+  &::view-transition-group(player-art) { animation-duration: 360ms; animation-timing-function: var(--ease-screen); }
+}
+:root[data-nav='player-close'] {
+  &::view-transition-old(root) { display: none; }
+  &::view-transition-new(root) { animation: none; }
+  &::view-transition-old(player) { animation: player-out 300ms var(--ease-screen) both; }
+  &::view-transition-group(player-art) { animation-duration: 300ms; animation-timing-function: var(--ease-screen); }
+}
+:root[data-ua-transition] {
+  &::view-transition-group(*),
+  &::view-transition-old(*),
+  &::view-transition-new(*) { animation: none; }
+  &::view-transition-old(*) { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation: none !important;
     transition: none !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }
