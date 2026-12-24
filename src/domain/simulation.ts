@@ -160,7 +160,37 @@ export function resolveSlots(setup: SimulationSetup, tracks: readonly Track[]): 
   });
 }
 
+export interface SimulationSong {
+  trackId: string;
+  danceId: DanceId;
+  title: string;
+  artist: string;
+  durationSec: number;
+  playsSec: number;
+}
+
+/** Lo que hace falta para preparar una final. */
+export interface SimulationPlan {
+  songs: readonly SimulationSong[];
+  fadeSec: number;
+  restSec: number;
+  restSound: RestSound;
+}
+
+/** Los lugares sin canción quedan afuera: antes de empezar hay que ver que no falte ninguno. */
+export function planSimulation(setup: SimulationSetup, tracks: readonly Track[]): SimulationPlan {
+  const songs = resolveSlots(setup, tracks).flatMap(({ track, danceId, durationSec, playsSec }) =>
+    track ? [{ trackId: track.id, danceId, title: track.title, artist: track.artist, durationSec, playsSec }] : [],
+  );
+  return { songs, fadeSec: FADE_SEC, restSec: setup.restSec, restSound: setup.restSound };
+}
+
 /** Sin descanso después del último baile. */
 export function totalSeconds(danceSeconds: readonly number[], restSec: number): number {
   return danceSeconds.reduce((sum, seconds) => sum + seconds, 0) + restSec * Math.max(0, danceSeconds.length - 1);
+}
+
+/** Cuánto dura la final entera. Un lugar sin canción cuenta con el tiempo pedido. */
+export function setupSeconds(setup: SimulationSetup, tracks: readonly Track[]): number {
+  return totalSeconds(resolveSlots(setup, tracks).map((slot) => slot.playsSec), setup.restSec);
 }

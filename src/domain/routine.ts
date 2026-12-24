@@ -1,0 +1,275 @@
+import { moveInArray } from './collection';
+import type { DanceId } from './dances';
+import { tracksOfDance } from './library';
+import { clampTo, editSlot, resolveSlots, setupSeconds, type Limits, type SimulationDrafts, type SimulationSetup } from './simulation';
+import type { Track } from './track';
+
+export interface WarmupBlock {
+  id: string;
+  kind: 'warmup';
+  durationSec: number;
+  trackIds: string[];
+}
+
+export interface DanceBlock {
+  id: string;
+  kind: 'dance';
+  danceId: DanceId;
+  durationSec: number;
+}
+
+/** Con su propia copia de la configuración: cambiar el simulador no altera la rutina. */
+export interface FinalBlock {
+  id: string;
+  kind: 'final';
+  setup: SimulationSetup;
+  /** El de la final guardada, si salió de una. */
+  name: string | null;
+}
+
+export type RoutineBlock = WarmupBlock | DanceBlock | FinalBlock;
+
+export interface RoutinePlan {
+  totalSec: number;
+  /** En el orden en que suenan. */
+  blocks: RoutineBlock[];
+  /** Hay tiempos puestos a mano: ya no se reparte solo. */
+  customTimes: boolean;
+}
+
+export interface SavedRoutine {
+  id: string;
+  name: string;
+  plan: RoutinePlan;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Lo que se está armando. `savedId`: la rutina guardada de la que salió. */
+export interface RoutineDraft {
+  plan: RoutinePlan;
+  savedId: string | null;
+}
+
+export const TOTAL_STEP_SEC = 15 * 60;
+export const TOTAL_LIMITS: Limits = { min: TOTAL_STEP_SEC, max: 4 * 3600 };
+export const DANCE_LIMITS: Limits = { min: 60, max: TOTAL_LIMITS.max };
+export const WARMUP_LIMITS: Limits = { min: 60, max: 3600 };
+export const DEFAULT_WARMUP_SEC = 5 * 60;
+export const MAX_FINALS = 3;
+const DEFAULT_TOTAL_SEC = 3600;
+/** Más corta que esto, una canción es un archivo dañado o un efecto. */
+const MIN_TRACK_SEC = 1;
+
+export const createRoutine = (): RoutinePlan => ({ totalSec: DEFAULT_TOTAL_SEC, blocks: [], customTimes: false });
+
+export const createRoutineDraft = (): RoutineDraft => ({ plan: createRoutine(), savedId: null });
+
+/** Sirve para llenar un bloque: su duración se conoce. */
+export const isPlayable = ({ durationSec }: Track): boolean => Number.isFinite(durationSec) && durationSec >= MIN_TRACK_SEC;
+
+/** En segundos enteros, como se muestra. */
+export function blockSeconds(block: RoutineBlock, tracks: readonly Track[]): number {
+  return block.kind === 'final' ? Math.round(setupSeconds(block.setup, tracks)) : block.durationSec;
+}
+
+export interface RoutineBalance {
+  usedSec: number;
+  /** Lo que queda sin asignar. Negativo: los bloques no entran en el total. */
+  spareSec: number;
+}
+
+export function routineBalance({ totalSec, blocks }: RoutinePlan, tracks: readonly Track[]): RoutineBalance {
+  const usedSec = blocks.reduce((sum, block) => sum + blockSeconds(block, tracks), 0);
+  return { usedSec, spareSec: totalSec - usedSec };
+}
+
+/**
+ * Reparte por igual lo que dejan las finales y el calentamiento. Nunca baja del
+ * mínimo por ritmo: si no entra, el exceso queda a la vista en vez de achicarse.
+ */
+function distribute(plan: RoutinePlan, tracks: readonly Track[]): RoutinePlan {
+  const dances = plan.blocks.filter((block) => block.kind === 'dance');
+  if (dances.length === 0) return plan;
+  const others = plan.blocks.filter((block) => block.kind !== 'dance');
+  const free = routineBalance({ ...plan, blocks: others }, tracks).spareSec;
+  const share = Math.max(DANCE_LIMITS.min, Math.floor(free / dances.length));
+  // Los segundos que no se pueden repartir van a los primeros.
+  const extra = Math.max(0, free - share * dances.length);
+  let dance = 0;
+  const blocks = plan.blocks.map((block) => {
+    if (block.kind !== 'dance') return block;
+    dance += 1;
+    return { ...block, durationSec: share + (dance <= extra ? 1 : 0) };
+  });
+  return { ...plan, blocks };
+}
+
+/** Después de cambiar la configuración: lo puesto a mano no se toca. */
+function settle(plan: RoutinePlan, tracks: readonly Track[]): RoutinePlan {
+  // Sin ritmos no queda ningún tiempo puesto a mano que respetar.
+  const customTimes = plan.customTimes && plan.blocks.some((block) => block.kind === 'dance');
+  const next = { ...plan, customTimes };
+  return customTimes ? next : distribute(next, tracks);
+}
+
+/** Vuelve a los tiempos calculados. */
+export function redistribute(plan: RoutinePlan, tracks: readonly Track[]): RoutinePlan {
+  return settle({ ...plan, customTimes: false }, tracks);
+}
+
+export function setTotal(plan: RoutinePlan, seconds: number, tracks: readonly Track[]): RoutinePlan {
+  const totalSec = clampTo(TOTAL_LIMITS, Math.round(seconds / TOTAL_STEP_SEC) * TOTAL_STEP_SEC);
+  return settle({ ...plan, totalSec }, tracks);
+}
+
+/** Agrega el ritmo después de los que ya están, o lo quita. */
+export function toggleDance(plan: RoutinePlan, danceId: DanceId, tracks: readonly Track[]): RoutinePlan {
+  if (plan.blocks.some((block) => block.id === danceId)) return removeBlock(plan, danceId, tracks);
+  const durationSec = Math.max(DANCE_LIMITS.min, routineBalance(plan, tracks).spareSec);
+  const last = plan.blocks.findLastIndex((block) => block.kind === 'dance');
+  const at = last === -1 ? plan.blocks.findIndex((block) => block.kind === 'warmup') + 1 : last + 1;
+  const blocks = plan.blocks.toSpliced(at, 0, { id: danceId, kind: 'dance', danceId, durationSec });
+  return settle({ ...plan, blocks }, tracks);
+}
+
+/** Lo agrega al principio o, si ya estaba, lo cambia en su lugar. `null` lo quita. */
+export function setWarmup(
+  plan: RoutinePlan,
+  warmup: Pick<WarmupBlock, 'durationSec' | 'trackIds'> | null,
+  tracks: readonly Track[],
+): RoutinePlan {
+  if (!warmup) return removeBlock(plan, 'warmup', tracks);
+  const block: WarmupBlock = {
+    id: 'warmup',
+    kind: 'warmup',
+    durationSec: clampTo(WARMUP_LIMITS, warmup.durationSec),
+    trackIds: [...warmup.trackIds],
+  };
+  const exists = plan.blocks.some(({ kind }) => kind === 'warmup');
+  const blocks = exists ? plan.blocks.map((old) => (old.kind === 'warmup' ? block : old)) : [block, ...plan.blocks];
+  return settle({ ...plan, blocks }, tracks);
+}
+
+export type FinalChoice = Pick<FinalBlock, 'setup' | 'name'>;
+
+export const countFinals = ({ blocks }: RoutinePlan): number => blocks.filter(({ kind }) => kind === 'final').length;
+
+/** Al final de la rutina; después se la puede mover. */
+export function addFinal(plan: RoutinePlan, { setup, name }: FinalChoice, tracks: readonly Track[]): RoutinePlan {
+  if (countFinals(plan) >= MAX_FINALS) return plan;
+  let number = 1;
+  while (plan.blocks.some(({ id }) => id === `final-${number}`)) number += 1;
+  return settle({ ...plan, blocks: [...plan.blocks, { id: `final-${number}`, kind: 'final', setup, name }] }, tracks);
+}
+
+export function replaceFinal(plan: RoutinePlan, id: string, { setup, name }: FinalChoice, tracks: readonly Track[]): RoutinePlan {
+  const blocks = plan.blocks.map((block) => (block.id === id && block.kind === 'final' ? { ...block, setup, name } : block));
+  return settle({ ...plan, blocks }, tracks);
+}
+
+export function removeBlock(plan: RoutinePlan, id: string, tracks: readonly Track[]): RoutinePlan {
+  return settle({ ...plan, blocks: plan.blocks.filter((block) => block.id !== id) }, tracks);
+}
+
+/** Cambia el orden, nunca los tiempos. */
+export function moveBlock(plan: RoutinePlan, from: number, to: number): RoutinePlan {
+  return { ...plan, blocks: moveInArray(plan.blocks, from, to) };
+}
+
+export function setDanceDuration(plan: RoutinePlan, danceId: DanceId, seconds: number): RoutinePlan {
+  const durationSec = clampTo(DANCE_LIMITS, seconds);
+  const blocks = plan.blocks.map((block) => (block.kind === 'dance' && block.danceId === danceId ? { ...block, durationSec } : block));
+  return { ...plan, blocks, customTimes: true };
+}
+
+/** `to` es la posición que recibe `moveBlock`; `after`, el bloque que queda justo antes. */
+export interface FinalPlace {
+  to: number;
+  after: RoutineBlock | null;
+}
+
+/** Dónde puede ir una final. Antes del calentamiento no se ofrece. */
+export function finalPlaces({ blocks }: RoutinePlan, id: string): FinalPlace[] {
+  const others = blocks.filter((block) => block.id !== id);
+  const places = others.map((after, index) => ({ to: index + 1, after }));
+  const first = others[0]?.kind === 'warmup' && blocks[0]?.id !== id ? [] : [{ to: 0, after: null }];
+  return [...first, ...places];
+}
+
+/** Agrega al final las que falten, o quita las últimas. */
+export function setFinals(plan: RoutinePlan, count: number, choice: FinalChoice, tracks: readonly Track[]): RoutinePlan {
+  let next = plan;
+  while (countFinals(next) < Math.min(count, MAX_FINALS)) next = addFinal(next, choice, tracks);
+  while (countFinals(next) > Math.max(count, 0)) next = removeBlock(next, next.blocks.findLast(({ kind }) => kind === 'final')!.id, tracks);
+  return next;
+}
+
+/** Bailes de una final que no tienen canción. */
+export const missingSongs = (setup: SimulationSetup, tracks: readonly Track[]): number =>
+  resolveSlots(setup, tracks).filter(({ track }) => track === null).length;
+
+/** Se agregó antes de elegir nada en el simulador: todavía no hay una copia que cuidar. */
+export const isUnconfigured = ({ setup, name }: FinalChoice): boolean => name === null && setup.slots.every(({ trackId }) => trackId === null);
+
+/** Elige la canción de un solo baile. Lo demás queda como se copió. */
+export function pickFinalSong(plan: RoutinePlan, id: string, danceId: DanceId, trackId: string, tracks: readonly Track[]): RoutinePlan {
+  const block = plan.blocks.find((other) => other.id === id);
+  if (block?.kind !== 'final') return plan;
+  return replaceFinal(plan, id, { setup: editSlot(block.setup, danceId, { trackId }), name: block.name }, tracks);
+}
+
+/**
+ * Las finales sin configurar toman la del simulador cuando ahí ya están todas las
+ * canciones. Las demás no cambian nunca solas, aunque les falte alguna.
+ */
+export function completeFinals(plan: RoutinePlan, drafts: SimulationDrafts['drafts'], tracks: readonly Track[]): RoutinePlan {
+  return plan.blocks.reduce((next, block) => {
+    if (block.kind !== 'final' || !isUnconfigured(block)) return next;
+    const setup = drafts[block.setup.discipline];
+    return missingSongs(setup, tracks) === 0 ? replaceFinal(next, block.id, { setup, name: null }, tracks) : next;
+  }, plan);
+}
+
+/** Son datos simples, y cada tipo de bloque se arma siempre con el mismo orden de campos. */
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+export const isSamePlan = (a: RoutinePlan, b: RoutinePlan): boolean => same([a.totalSec, a.blocks], [b.totalSec, b.blocks]);
+
+export const isSameFinal = (a: FinalChoice, b: FinalChoice): boolean => a.name === b.name && same(a.setup, b.setup);
+
+/** Las que siguen en la biblioteca, en el orden elegido. */
+export function warmupTracks({ trackIds }: WarmupBlock, tracks: readonly Track[]): Track[] {
+  const byId = new Map(tracks.map((track) => [track.id, track]));
+  return trackIds.flatMap((id) => byId.get(id) ?? []).filter(isPlayable);
+}
+
+export type RoutineProblem =
+  /** Ni ritmos ni finales. */
+  | { kind: 'empty' }
+  | { kind: 'overTime'; seconds: number }
+  | { kind: 'noSongs'; blockId: string; danceId: DanceId }
+  | { kind: 'warmupNoSongs'; blockId: string }
+  /** `missing`: bailes de la final sin canción. */
+  | { kind: 'finalIncomplete'; blockId: string; missing: number };
+
+/** Lo que impide empezar. Que sobre tiempo no lo impide. */
+export function routineProblems(plan: RoutinePlan, tracks: readonly Track[]): RoutineProblem[] {
+  const problems: RoutineProblem[] = [];
+  if (plan.blocks.every(({ kind }) => kind === 'warmup')) problems.push({ kind: 'empty' });
+  const { spareSec } = routineBalance(plan, tracks);
+  if (spareSec < 0) problems.push({ kind: 'overTime', seconds: -spareSec });
+  for (const block of plan.blocks) {
+    if (block.kind === 'dance') {
+      if (!tracksOfDance(tracks, block.danceId).some(isPlayable)) {
+        problems.push({ kind: 'noSongs', blockId: block.id, danceId: block.danceId });
+      }
+    } else if (block.kind === 'warmup') {
+      if (warmupTracks(block, tracks).length === 0) problems.push({ kind: 'warmupNoSongs', blockId: block.id });
+    } else {
+      const missing = missingSongs(block.setup, tracks);
+      if (missing > 0) problems.push({ kind: 'finalIncomplete', blockId: block.id, missing });
+    }
+  }
+  return problems;
+}

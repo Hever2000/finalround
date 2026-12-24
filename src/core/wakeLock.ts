@@ -25,3 +25,16 @@ export function keepScreenAwake(): () => void {
     void sentinel?.release().catch(() => undefined);
   };
 }
+
+/** Enciende y apaga ese pedido sin repetirlo. */
+export function awakeSwitch(keep: () => () => void): (awake: boolean) => void {
+  let allowSleep: (() => void) | null = null;
+  return (awake) => {
+    if (awake) {
+      allowSleep ??= keep();
+    } else {
+      allowSleep?.();
+      allowSleep = null;
+    }
+  };
+}

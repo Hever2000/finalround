@@ -4,7 +4,14 @@ import { initI18n } from '@/core/i18n';
 import { clearAbandonedRenders } from '@/core/render';
 import { listenForInstall, registerServiceWorker } from '@/core/pwa';
 import { player } from '@/features/player';
+import { initProfile } from '@/features/profile';
+import { routine } from '@/features/routine';
 import { activeLanguage, initSettings } from '@/features/settings';
+
+function save(): void {
+  player.save();
+  routine.save();
+}
 
 /** Conecta los módulos que no se conocen entre sí. `false` si no hay almacenamiento. */
 export async function bootstrap(): Promise<boolean> {
@@ -13,6 +20,7 @@ export async function bootstrap(): Promise<boolean> {
   try {
     await initSettings();
     await player.restore();
+    await initProfile();
   } catch {
     storageReady = false;
   }
@@ -27,9 +35,9 @@ export async function bootstrap(): Promise<boolean> {
   if (storageReady) scanCovers();
   // Al ocultarse, iOS puede cerrar la app sin más avisos.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') player.save();
+    if (document.visibilityState === 'hidden') save();
   });
-  window.addEventListener('pagehide', () => player.save());
+  window.addEventListener('pagehide', save);
 
   if (import.meta.env.PROD) registerServiceWorker();
   return storageReady;

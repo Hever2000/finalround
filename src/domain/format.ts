@@ -21,8 +21,10 @@ export function formatBytes(bytes: number, locale: string): string {
   }).format(value);
 }
 
-/** Acepta "1:30" o solo segundos ("90"). `null` si no se entiende. */
-export function parseTime(text: string): number | null {
-  const match = /^(?:(\d+):)?(\d+)$/.exec(text.trim());
-  return match ? Number(match[1] ?? 0) * 60 + Number(match[2]) : null;
+/** Acepta "1:05:00", "1:30" o un número solo, que vale `unitSec` segundos. `null` si no se entiende. */
+export function parseTime(text: string, unitSec = 1): number | null {
+  const parts = text.trim().split(':');
+  if (parts.length > 3 || !parts.every((part) => /^\d+$/.test(part))) return null;
+  if (parts.length === 1) return Number(parts[0]) * unitSec;
+  return parts.reduce((total, part) => total * 60 + Number(part), 0);
 }

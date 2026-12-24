@@ -26,10 +26,10 @@ Solo de desarrollo: `wasm-media-encoders` crea el MP3 de prueba. Los iconos se g
 ```
 src/
   app/        arranque, rutas, navegación. Conecta los módulos entre sí.
-  features/   home, library, player, simulator, bpm, settings, artwork
+  features/   home, library, player, simulator, routine, bpm, settings, profile, artwork
   ui/         componentes compartidos, sin datos
   core/       db, audio, bpm, covers, render, import, storage, i18n, pwa. Sin interfaz.
-  domain/     tipos y lógica pura: bailes, cola, simulación, tempo, reglamentos
+  domain/     tipos y lógica pura: bailes, cola, simulación, rutinas, tempo, reglamentos
 ```
 
 Reglas, comprobadas en `tests/unit/architecture.test.ts`:
@@ -39,22 +39,25 @@ Reglas, comprobadas en `tests/unit/architecture.test.ts`:
 - Una funcionalidad usa a otra solo por su `index.ts`.
 - `player` y `bpm` no se importan entre sí.
 
-Una sección nueva es una carpeta en `features/`, una ruta en `app/routes.tsx` y una entrada en `app/navigation.ts`.
+Una sección nueva es una carpeta en `features/`, una ruta en `app/routes.tsx` y una entrada en `app/navigation.ts`. Las secciones son cuatro: Inicio, Música, Entrenar y BPM. El simulador (`/simulator`) pertenece a Entrenar.
+
+El icono del perfil va a la izquierda del título en todo `PageHeader`. `ui` no conoce el perfil: `AppShell` se lo pasa por `ui/headerLeading.ts`. El panel lateral (`features/profile`) se abre solo desde ese icono, se cierra al cambiar de pantalla y lleva a Configuración, que no está en la barra. `ui/useModal.ts` es la base común de `Sheet` y `Drawer`.
 
 ## Datos
 
-Base `finalround`, versión 3 (`src/core/db/database.ts`).
+Base `finalround`, versión 5 (`src/core/db/database.ts`).
 
 | Tabla | Contenido |
 |---|---|
 | `tracks` | Metadatos: título, artista, álbum, duración, MIME, tamaño, `danceId`, favorito, tempo en pulsos por minuto y su origen, huella, fechas |
 | `audioFiles` | `trackId` y `Blob`. Aparte, para que una lista nunca cargue audio |
 | `collections` | Carpetas y playlists: tipo, nombre y `trackIds` en orden |
-| `settings` | Idioma, tema y borrador del simulador |
+| `settings` | Idioma, tema, perfil (nombre, descripción y foto) y borradores del simulador y de la rutina |
 | `playerState` | Cola, posición, velocidad y volumen |
 | `simulations` | Configuraciones guardadas del simulador: nombre, bailes en orden, canciones y tiempos |
-| `renderParts` | Temporal: tramos de audio de la simulación en curso. Se agregó en la versión 2 |
+| `renderParts` | Temporal: tramos de audio de la simulación o la rutina en curso. Se agregó en la versión 2 |
 | `covers` | Tapa del archivo, en 512 y 128 px. Una fila vacía significa "revisado, sin tapa". Se agregó en la versión 3 |
+| `routines`, `workouts` | Rutinas guardadas e historial de entrenamientos. Se agregaron en la versión 5 |
 
 - Las carpetas de baile no se guardan: se derivan de `danceId`.
 - El simulador elige temas solo por `danceId`. Un tema que está únicamente en una carpeta propia tiene `danceId: null` y queda afuera sin reglas extra.
@@ -186,6 +189,28 @@ La simulación completa es **un solo WAV** de 16 bits y 44,1 kHz, con fades y de
 
 Cinco MP3 estéreo de 3 minutos, bailes de 90 s y descansos de 30 s, en Chrome de escritorio (Windows, 23/12/2026): entre 4,1 y 4,3 s de preparación y 100,5 MB de archivo. En dos corridas, el proceso de la página subió entre 122 y 146 MB y después bajó casi al valor inicial. El proceso principal de Chrome subió unos 113 MB y no los había devuelto al empezar a sonar: parte del audio parece seguir en memoria. **Falta medirlo en teléfonos.**
 
+## Rutinas
+
+| Archivo | Qué hace |
+|---|---|
+| `domain/routine.ts` | Bloques (calentamiento, ritmo, final), reparto del tiempo y problemas que impiden empezar |
+| `domain/songPlan.ts` | Canciones que llenan un bloque |
+| `domain/routineRun.ts` | Lista de lo que suena y posición: actividad, restante, siguiente, progreso |
+| `domain/workout.ts` | Cuenta lo que sonó de verdad, para el historial |
+| `features/routine/RoutineController.ts` | Estados, sesión de audio, encadenado y limpieza |
+| `features/routine/draftStore.ts` | La rutina que se está armando, con guardado automático |
+
+- **Reparto:** lo que dejan las finales y el calentamiento se divide por igual, en segundos enteros. Con un tiempo puesto a mano (`customTimes`), nada se vuelve a repartir solo. Si no entra, se informa; nunca se achica.
+- **Finales:** cada bloque guarda una copia de la configuración del simulador y usa sus mismas funciones (`setupSeconds`, `planSimulation`, `renderSimulation`). Una final agregada antes de elegir ninguna canción toma la configuración del simulador cuando ahí están todas. Las demás no cambian solas: si después falta una canción, se elige desde la rutina y el resto queda igual.
+- **Qué se graba antes:** solo las finales y las canciones que terminan antes de tiempo, porque en iPhone no se puede bajar el volumen. Las enteras suenan desde su archivo. Una hora entera en un WAV serían unos 635 MB.
+- **Encadenado:** todos los `Blob` se leen al preparar. En `ended`, la fuente siguiente ya está lista y no se consulta la base. También queda lista la primera del bloque próximo, para saltar sin espera.
+- **Tiempos:** salen de `currentTime`; no hay temporizadores.
+- **Una canción que falla** se saltea con un aviso, y al terminar se dice cuál fue. Si no sonó nada de una actividad, la rutina no cuenta como completa. Si falla la preparación, la rutina no empieza.
+- **Sesión:** la rutina tiene la suya (`'routine'`). Con ella activa no empieza una simulación, y al revés. Al terminar, la cola de la biblioteca vuelve en pausa.
+- **Historial:** se guarda desde el primer minuto, al cambiar de canción, al pausar, al ocultarse la app y cada 15 s.
+
+La preparación de una rutina de 60 minutos (una final de 8:10, un calentamiento y dos ritmos con MP3 de 3:30) tardó 4 s en Chrome de escritorio. En un teléfono no se midió.
+
 ## Analizador de BPM
 
 | Pieza | Responsabilidad |
@@ -268,7 +293,7 @@ Se compara el entero que se ve. WDSF informa si está dentro, por debajo o por e
 
 ## Carga diferida
 
-Simulador y BPM se descargan al entrar (`lazy` en `app/routes.tsx`) y quedan en el precaché. El código inicial baja de 691 a 656 KiB (215 a 207 comprimido). La mejora es chica: la mayor parte son React, el router, Dexie y los textos en tres idiomas.
+Simulador, rutinas y BPM se descargan al entrar (`lazy` en `app/routes.tsx`) y quedan en el precaché. El código inicial baja de 691 a 656 KiB (215 a 207 comprimido). La mejora es chica: la mayor parte son React, el router, Dexie y los textos en tres idiomas.
 
 ## Actualizaciones
 
@@ -281,6 +306,7 @@ Justo después de un despliegue, Cloudflare puede servir el `sw.js` nuevo con el
 | Riesgo | Mitigación | Estado |
 |---|---|---|
 | iOS no encadena temas con la pantalla bloqueada | Cambio síncrono de fuente en `ended` | **Falta probar en un iPhone** |
+| Lo mismo dentro de una rutina, unas 17 veces por hora | Todas las fuentes listas de antemano. Si falla, la alternativa es grabar la rutina entera en un archivo | **Falta probar en un iPhone** |
 | Safari y la app instalada no comparten datos | Aviso en la importación y en Configuración | La separación surge de la documentación de WebKit |
 | El sistema borra la biblioteca por falta de espacio | Pedido de almacenamiento persistente y advertencia | El navegador puede negarlo |
 | La preparación agota la memoria en iOS | Una canción decodificada por vez y tramos en disco | **Falta probar en un iPhone** |
@@ -295,4 +321,5 @@ Justo después de un despliegue, Cloudflare puede servir el `sw.js` nuevo con el
 
 1. **Base, biblioteca, reproductor, configuración y PWA.** Hecho.
 2. **Simulador de finales.** Hecho.
-3. **Analizador de BPM.** Hecho. Falta probar todo en teléfonos reales.
+3. **Analizador de BPM.** Hecho.
+4. **Rutinas, historial y perfil.** Hecho. Falta probar todo en teléfonos reales.

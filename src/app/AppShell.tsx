@@ -2,7 +2,10 @@ import { useTranslation } from 'react-i18next';
 import { Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { ImportSheet } from '@/features/library';
 import { MiniPlayer, PlayerNotice } from '@/features/player';
+import { ProfileButton } from '@/features/profile';
+import { RoutineBar, useRoutineActive } from '@/features/routine';
 import { SimulationBar, useSimulationActive } from '@/features/simulator';
+import { HeaderLeading } from '@/ui/headerLeading';
 import { Toaster } from '@/ui/toast';
 import { BottomNav, SideNav } from './Nav';
 import { UpdateBanner } from './UpdateBanner';
@@ -12,6 +15,7 @@ export function AppShell() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const simulating = useSimulationActive();
+  const training = useRoutineActive();
   useNavigationMotion(pathname);
   return (
     <>
@@ -30,14 +34,20 @@ export function AppShell() {
           tabIndex={-1}
           className={`${pathname === '/player' ? 'player-screen' : ''} pb-shell mx-auto w-full max-w-5xl min-w-0 pt-[calc(env(safe-area-inset-top)+1.5rem)] pr-[calc(env(safe-area-inset-right)+1.25rem)] pl-[calc(env(safe-area-inset-left)+1.25rem)] outline-none lg:px-10 lg:pt-10`}
         >
-          <Outlet />
+          <HeaderLeading value={<ProfileButton />}>
+            <Outlet />
+          </HeaderLeading>
         </main>
       </div>
       <div className="fixed inset-x-0 bottom-0 z-30">
         <UpdateBanner />
         <PlayerNotice />
         <div className="mini-bar">
-          {simulating ? pathname !== '/simulator' && <SimulationBar /> : pathname !== '/player' && <MiniPlayer />}
+          {simulating
+            ? pathname !== '/simulator' && <SimulationBar />
+            : training
+              ? pathname !== '/training/run' && <RoutineBar />
+              : pathname !== '/player' && <MiniPlayer />}
         </div>
         <BottomNav />
       </div>

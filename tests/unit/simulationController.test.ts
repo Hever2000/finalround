@@ -117,6 +117,7 @@ it('al terminar borra los temporales y devuelve el audio a la biblioteca', async
   await startPlaying();
   audio.finish();
   expect(state().phase).toBe('finished');
+  expect(allowSleep).toHaveBeenCalledOnce();
   expect(discard).toHaveBeenCalledOnce();
   expect(library.onResume).toHaveBeenCalledOnce();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:1');
@@ -151,6 +152,14 @@ it('si el navegador rechaza el inicio, queda lista y espera un toque', async () 
   audio.playError = null;
   controller.toggle();
   expect(state()).toMatchObject({ phase: 'running', playing: true });
+});
+
+it('no interrumpe una rutina en curso', () => {
+  const onSuspend = vi.fn();
+  engine.acquire('routine', { onSuspend });
+  controller.start(plan);
+  expect(state().phase).toBe('idle');
+  expect(onSuspend).not.toHaveBeenCalled();
 });
 
 it('informa qué canción falló y libera el elemento', async () => {

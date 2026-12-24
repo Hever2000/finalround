@@ -5,6 +5,7 @@ export { openImport, useImportStore } from './importStore';
 export { CollectionPage } from './pages/CollectionPage';
 export { LibraryPage } from './pages/LibraryPage';
 export { AllTracksPage, DancePage, FavoritesPage, UnclassifiedPage } from './pages/TrackListPage';
+export { AddTracksSheet } from './sheets/AddTracksSheet';
 export { PickTrackSheet } from './sheets/PickTrackSheet';
 export { ImportSheet } from './sheets/ImportSheet';
 export { useLibrary } from './useLibrary';

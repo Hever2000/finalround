@@ -50,6 +50,14 @@ export const SettingsIcon = icon(
     <circle cx="9" cy="17" r="2" />
   </>,
 );
+export const DumbbellIcon = icon(<path d="M7 6.5v11M4 9v6M17 6.5v11M20 9v6M7 12h10" />);
+export const InfoIcon = icon(
+  <>
+    <circle cx="12" cy="12" r="8" />
+    <path d="M12 11.5V16M12 8.2h.01" />
+  </>,
+);
+export const HistoryIcon = icon(<path d="M4.6 9A8 8 0 1 1 4 12M4.2 4.8V9h4.2M12 7.8V12l3 2" />);
 export const PlayIcon = icon(<path d="M7.5 4.6v14.8a.8.8 0 0 0 1.2.7l11.6-7.4a.8.8 0 0 0 0-1.4L8.7 3.9a.8.8 0 0 0-1.2.7Z" />, true);
 export const PauseIcon = icon(<path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" />, true);
 export const NextIcon = icon(<path d="M5 5.2v13.6a.7.7 0 0 0 1.1.6L15.5 13v6.5H18v-15h-2.5V11L6.1 4.6A.7.7 0 0 0 5 5.2Z" />, true);

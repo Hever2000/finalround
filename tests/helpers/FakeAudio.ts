@@ -4,6 +4,8 @@
  */
 export class FakeAudio extends EventTarget {
   behaviors = new Map<string, 'broken'>();
+  /** Las que no figuran duran 100 segundos. */
+  durations = new Map<string, number>();
   playError: DOMException | null = null;
   playCalls: string[] = [];
   preload = '';
@@ -77,7 +79,7 @@ export class FakeAudio extends EventTarget {
         return;
       }
       this.readyState = 4;
-      this.duration = 100;
+      this.duration = this.durations.get(url) ?? 100;
       this.dispatchEvent(new Event('loadedmetadata'));
     });
   }
@@ -104,6 +106,8 @@ export class FakeAudio extends EventTarget {
     this.position = this.duration;
     this.ended = true;
     this.paused = true;
+    // El navegador informa la última posición con `ended` ya puesto.
+    this.dispatchEvent(new Event('timeupdate'));
     this.dispatchEvent(new Event('pause'));
     this.dispatchEvent(new Event('ended'));
   }

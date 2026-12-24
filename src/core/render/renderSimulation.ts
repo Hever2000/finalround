@@ -224,6 +224,11 @@ function silence(bytes: number, secondBytes: number): Blob[] {
   return [...whole, second.slice(0, bytes % secondBytes)];
 }
 
+/** Si el borrado falla, los restos se limpian al abrir la app. */
+export function discardQuietly(render: RenderedSimulation): void {
+  void render.discard().catch(() => undefined);
+}
+
 /** Cancelar no espera a que termine la decodificación, que no se puede interrumpir. */
 function abortable<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {

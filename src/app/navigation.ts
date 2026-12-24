@@ -1,11 +1,14 @@
 import type { ComponentType, SVGProps } from 'react';
-import { HomeIcon, MusicIcon, NumberIcon, SettingsIcon, TempoIcon } from '@/ui/icons';
+import { matchPath } from 'react-router';
+import { DumbbellIcon, HomeIcon, MusicIcon, TempoIcon } from '@/ui/icons';
 
-export type SectionId = 'home' | 'library' | 'simulator' | 'bpm' | 'settings';
+export type SectionId = 'home' | 'library' | 'training' | 'bpm';
 
 export interface NavEntry {
   id: SectionId;
   path: string;
+  /** Otras rutas que pertenecen a la sección. */
+  also?: readonly string[];
   Icon: ComponentType<SVGProps<SVGSVGElement>>;
 }
 
@@ -13,7 +16,11 @@ export interface NavEntry {
 export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: 'home', path: '/', Icon: HomeIcon },
   { id: 'library', path: '/library', Icon: MusicIcon },
-  { id: 'simulator', path: '/simulator', Icon: NumberIcon },
+  { id: 'training', path: '/training', also: ['/simulator'], Icon: DumbbellIcon },
   { id: 'bpm', path: '/bpm', Icon: TempoIcon },
-  { id: 'settings', path: '/settings', Icon: SettingsIcon },
 ];
+
+/** Posición de la sección abierta. -1 en las pantallas sin sección: el reproductor y Configuración. */
+export function activeEntry(pathname: string): number {
+  return NAV_ENTRIES.findIndex(({ path, also = [] }) => [path, ...also].some((base) => matchPath({ path: base, end: base === '/' }, pathname)));
+}

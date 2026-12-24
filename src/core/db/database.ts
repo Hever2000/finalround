@@ -1,9 +1,12 @@
 import Dexie, { type EntityTable, type Table } from 'dexie';
 import type { Collection } from '@/domain/collection';
+import type { Profile } from '@/domain/profile';
 import type { QueueState } from '@/domain/queue';
+import type { RoutineDraft, SavedRoutine } from '@/domain/routine';
 import type { Settings } from '@/domain/settings';
 import { upgradeDraft, upgradeSetup, type SavedSimulation, type SimulationDrafts } from '@/domain/simulation';
 import type { Track } from '@/domain/track';
+import type { Workout } from '@/domain/workout';
 
 export interface AudioFileRow {
   trackId: string;
@@ -22,7 +25,11 @@ export interface CoverRow {
   tries?: number;
 }
 
-export type SettingRow = { key: 'app'; value: Settings } | { key: 'simulatorDraft'; value: SimulationDrafts };
+export type SettingRow =
+  | { key: 'app'; value: Settings }
+  | { key: 'simulatorDraft'; value: SimulationDrafts }
+  | { key: 'routineDraft'; value: RoutineDraft }
+  | { key: 'profile'; value: Profile };
 
 export interface SavedPlayerState {
   key: 'library';
@@ -48,6 +55,8 @@ export class FinalRoundDatabase extends Dexie {
   simulations!: EntityTable<SavedSimulation, 'id'>;
   renderParts!: Table<RenderPartRow, [string, number]>;
   covers!: EntityTable<CoverRow, 'trackId'>;
+  routines!: EntityTable<SavedRoutine, 'id'>;
+  workouts!: EntityTable<Workout, 'id'>;
 
   constructor(name = 'finalround') {
     super(name);
@@ -76,6 +85,8 @@ export class FinalRoundDatabase extends Dexie {
         row.value.drafts = { latin: upgradeDraft(drafts.latin), standard: upgradeDraft(drafts.standard) };
       });
     });
+    // Solo suma: rutinas guardadas e historial de entrenamientos.
+    this.version(5).stores({ routines: 'id, createdAt', workouts: 'id, startedAt' });
   }
 }
 

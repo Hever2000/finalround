@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { Button } from './Button';
 import { TextField } from './Field';
 import { Sheet } from './Sheet';
-import { showToast } from './toast';
 
 interface NameSheetProps {
   title: string;
@@ -18,15 +17,18 @@ export function NameSheet({ title, submitLabel, initialName = '', onSubmit, onCl
   const { t } = useTranslation();
   const formId = useId();
   const [name, setName] = useState(initialName);
+  const [failed, setFailed] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!name.trim()) return;
+    setFailed(false);
     try {
       await onSubmit(name.trim());
       onClose();
     } catch {
-      showToast(t('track.saveFailed'));
+      // Acá adentro: un aviso general quedaría tapado por el panel.
+      setFailed(true);
     }
   };
 
@@ -47,6 +49,11 @@ export function NameSheet({ title, submitLabel, initialName = '', onSubmit, onCl
     >
       <form id={formId} onSubmit={(event) => void submit(event)}>
         <TextField label={t('collection.name')} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
+        {failed && (
+          <p role="alert" className="mt-3 text-sm text-danger">
+            {t('track.saveFailed')}
+          </p>
+        )}
       </form>
     </Sheet>
   );

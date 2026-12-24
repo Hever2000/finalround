@@ -1,0 +1,278 @@
+import { describe, expect, it } from 'vitest';
+import type { DanceId } from '@/domain/dances';
+import {
+  DANCE_LIMITS, MAX_FINALS, addFinal, blockSeconds, completeFinals, countFinals, createRoutine, finalPlaces, isSameFinal, isSamePlan, isUnconfigured, moveBlock, pickFinalSong, redistribute, removeBlock, replaceFinal,
+  routineBalance, routineProblems, setDanceDuration, setFinals, setTotal, setWarmup, toggleDance, type RoutinePlan,
+} from '@/domain/routine';
+import { firstItemOf, nextBlockItem, planRun, routinePosition, type RoutineRun } from '@/domain/routineRun';
+import { applyDurationToAll, createSetup, setupSeconds, type SimulationSetup } from '@/domain/simulation';
+import { planSongs } from '@/domain/songPlan';
+import { buildTimeline } from '@/domain/timeline';
+import { makeTrack } from '../helpers/tracks';
+
+const MIN = 60;
+const song = (id: string, danceId: DanceId | null, durationSec = 200) => makeTrack({ id, title: id, danceId, durationSec });
+
+/** Diez minutos justos: 5 × 112 + 4 × 10. */
+const setup: SimulationSetup = applyDurationToAll(createSetup('latin'), 112);
+const filled: SimulationSetup = { ...setup, slots: setup.slots.map((slot) => ({ ...slot, trackId: `f-${slot.danceId}` })) };
+const finalTracks = setup.slots.map(({ danceId }) => song(`f-${danceId}`, danceId));
+const final = { setup: filled, name: null };
+
+const build = (...edits: ((plan: RoutinePlan) => RoutinePlan)[]) => edits.reduce((plan, edit) => edit(plan), createRoutine());
+const dance = (id: DanceId) => (plan: RoutinePlan) => toggleDance(plan, id, finalTracks);
+const withFinal = (plan: RoutinePlan) => addFinal(plan, final, finalTracks);
+const order = (plan: RoutinePlan) => plan.blocks.map(({ id }) => id);
+const places = (plan: RoutinePlan) => finalPlaces(plan, 'final-1').map(({ to, after }) => [to, after?.id ?? null]);
+const minutes = (plan: RoutinePlan) => plan.blocks.map((block) => [block.id, blockSeconds(block, finalTracks) / MIN]);
+
+describe('reparto del tiempo', () => {
+  it('60 minutos, Samba, Cha-Cha-Cha y una final de 10: 25, 25 y 10', () => {
+    expect(setupSeconds(filled, finalTracks)).toBe(10 * MIN);
+    const plan = build(dance('samba'), dance('chaChaCha'), withFinal);
+    expect(minutes(plan)).toEqual([['samba', 25], ['chaChaCha', 25], ['final-1', 10]]);
+    expect(routineBalance(plan, finalTracks)).toEqual({ usedSec: 3600, spareSec: 0 });
+  });
+
+  it('descuenta también el calentamiento, que va primero', () => {
+    const plan = build(dance('samba'), withFinal, dance('jive'), (p) => setWarmup(p, { durationSec: 300, trackIds: ['x'] }, finalTracks));
+    expect(minutes(plan)).toEqual([['warmup', 5], ['samba', 22.5], ['jive', 22.5], ['final-1', 10]]);
+    expect(minutes(setWarmup(plan, null, finalTracks))[0]).toEqual(['samba', 25]);
+  });
+
+  it('los segundos que sobran van a los primeros y no se pierde ninguno', () => {
+    const plan = build((p) => setTotal(p, 15 * MIN, []), dance('samba'), dance('rumba'), dance('jive'), dance('tango'), dance('quickstep'), dance('slowWaltz'), dance('chaChaCha'));
+    const seconds = plan.blocks.map((block) => blockSeconds(block, []));
+    expect(seconds).toEqual([129, 129, 129, 129, 128, 128, 128]);
+    expect(routineBalance(plan, []).spareSec).toBe(0);
+  });
+
+  it('una final con una canción corta dura menos, y ese tiempo pasa a los ritmos', () => {
+    const tracks = finalTracks.map((track) => (track.danceId === 'jive' ? { ...track, durationSec: 52 } : track));
+    const plan = addFinal(toggleDance(createRoutine(), 'samba', tracks), final, tracks);
+    expect(plan.blocks.map((block) => blockSeconds(block, tracks))).toEqual([3060, 540]);
+  });
+
+  it('el total va de a 15 minutos, desde 15', () => {
+    expect(setTotal(createRoutine(), 0, []).totalSec).toBe(15 * MIN);
+    expect(setTotal(createRoutine(), 76 * MIN, []).totalSec).toBe(75 * MIN);
+  });
+});
+
+describe('tiempos a mano', () => {
+  const edited = setDanceDuration(build(dance('samba'), dance('chaChaCha')), 'samba', 10 * MIN);
+
+  it('cambiar un ritmo no toca los demás, ni lo hace un cambio posterior', () => {
+    expect(minutes(edited)).toEqual([['samba', 10], ['chaChaCha', 30]]);
+    expect(routineBalance(edited, []).spareSec).toBe(20 * MIN);
+    expect(minutes(withFinal(setTotal(edited, 90 * MIN, [])))).toEqual([['samba', 10], ['chaChaCha', 30], ['final-1', 10]]);
+  });
+
+  it('un ritmo nuevo toma lo que sobra, o el mínimo', () => {
+    const third = dance('rumba')(edited);
+    expect(minutes(third)).toEqual([['samba', 10], ['chaChaCha', 30], ['rumba', 20]]);
+    expect(minutes(dance('jive')(third)).at(-1)).toEqual(['jive', 1]);
+    expect(routineBalance(dance('jive')(third), []).spareSec).toBe(-DANCE_LIMITS.min);
+  });
+
+  it('volver a repartir, o quitar todos los ritmos, recupera el cálculo', () => {
+    expect(minutes(redistribute(edited, []))).toEqual([['samba', 30], ['chaChaCha', 30]]);
+    const empty = removeBlock(removeBlock(edited, 'samba', []), 'chaChaCha', []);
+    expect(empty.customTimes).toBe(false);
+  });
+});
+
+describe('finales y orden', () => {
+  it('hasta tres, cada una con su lugar, y mover no cambia los tiempos', () => {
+    const plan = build(dance('samba'), withFinal, withFinal, withFinal, withFinal);
+    expect(countFinals(plan)).toBe(MAX_FINALS);
+    const moved = moveBlock(plan, 3, 0);
+    expect(minutes(moved)).toEqual([['final-3', 10], ['samba', 30], ['final-1', 10], ['final-2', 10]]);
+    // El número liberado se vuelve a usar, sin repetir ids.
+    const again = withFinal(removeBlock(moved, 'final-1', finalTracks));
+    expect(again.blocks.map(({ id }) => id)).toEqual(['final-3', 'samba', 'final-2', 'final-1']);
+  });
+
+  it('cambiar la configuración de una final la deja en su lugar y reparte de nuevo', () => {
+    const plan = moveBlock(build(dance('samba'), withFinal), 1, 0);
+    const longer = { setup: { ...filled, restSec: 40 }, name: 'Semifinal' };
+    const replaced = replaceFinal(plan, 'final-1', longer, finalTracks);
+    expect(minutes(replaced)).toEqual([['final-1', 12], ['samba', 48]]);
+    expect(replaced.blocks[0]).toMatchObject({ name: 'Semifinal' });
+  });
+});
+
+describe('lo que impide empezar', () => {
+  it('nada elegido, o solo calentamiento', () => {
+    expect(routineProblems(createRoutine(), [])).toEqual([{ kind: 'empty' }]);
+    const warmup = setWarmup(createRoutine(), { durationSec: 300, trackIds: ['borrada'] }, []);
+    expect(routineProblems(warmup, [])).toEqual([{ kind: 'empty' }, { kind: 'warmupNoSongs', blockId: 'warmup' }]);
+  });
+
+  it('las finales no dejan lugar: informa cuánto sobra y no achica nada', () => {
+    const plan = build((p) => setTotal(p, 15 * MIN, []), dance('samba'), withFinal, withFinal);
+    expect(minutes(plan)).toEqual([['samba', 1], ['final-1', 10], ['final-2', 10]]);
+    expect(routineProblems(plan, finalTracks)).toEqual([{ kind: 'overTime', seconds: 6 * MIN }]);
+  });
+
+  it('ritmos sin canciones y finales incompletas; que sobre tiempo no impide', () => {
+    const plan = build(dance('samba'), dance('tango'), (p) => addFinal(p, { setup, name: null }, finalTracks));
+    expect(routineProblems(plan, finalTracks)).toEqual([
+      { kind: 'noSongs', blockId: 'tango', danceId: 'tango' },
+      { kind: 'finalIncomplete', blockId: 'final-1', missing: 5 },
+    ]);
+    const spare = setDanceDuration(build(dance('samba')), 'samba', 600);
+    expect(routineProblems(spare, finalTracks)).toEqual([]);
+    expect(routineProblems(spare, [song('rota', 'samba', Number.NaN), song('nada', 'samba', 0)])).toMatchObject([{ kind: 'noSongs' }]);
+  });
+});
+
+const total = (songs: { playsSec: number }[]) => songs.reduce((sum, { playsSec }) => sum + playsSec, 0);
+
+describe('canciones de un bloque', () => {
+  const abc = [song('a', 'samba'), song('b', 'samba', 170), song('c', 'samba', 230)];
+
+  it('llena justo el tiempo, sin repetir hasta agotar y nunca dos veces seguidas', () => {
+    for (let seed = 0; seed < 50; seed += 1) {
+      let value = seed;
+      const random = () => ((value = (value * 9301 + 49297) % 233280) / 233280);
+      const songs = planSongs(abc, 1500, random);
+      expect(total(songs)).toBeCloseTo(1500, 6);
+      const ids = songs.map(({ track }) => track.id);
+      expect(new Set(ids.slice(0, 3)).size).toBe(3);
+      expect(ids.some((id, index) => id === ids[index + 1])).toBe(false);
+      expect(songs.every(({ playsSec }) => playsSec >= 30 - 1e-6)).toBe(true);
+    }
+  });
+
+  it('solo se corta la última', () => {
+    const songs = planSongs(abc, 480, null);
+    expect(songs.map(({ track, playsSec, cut }) => [track.id, playsSec, cut])).toEqual([['a', 200, false], ['b', 170, false], ['c', 110, true]]);
+  });
+
+  it('un resto muy corto se alarga con tiempo de la anterior', () => {
+    const songs = planSongs(abc, 375, null);
+    expect(songs.map(({ playsSec, cut }) => [playsSec, cut])).toEqual([[200, false], [145, true], [30, true]]);
+  });
+
+  it('con canciones apenas más largas que el mínimo, ceden varias', () => {
+    const songs = planSongs([song('a', null, 40), song('b', null, 40), song('c', null, 40)], 125, null);
+    expect(songs.map(({ playsSec }) => playsSec)).toEqual([35, 30, 30, 30]);
+  });
+
+  it('tolera una sola canción, muy cortas y ninguna', () => {
+    expect(planSongs([song('a', 'samba', 100)], 300, () => 0.9)).toHaveLength(3);
+    const short = planSongs([song('a', 'samba', 1)], 3600, () => 0.9);
+    expect(total(short)).toBeCloseTo(3600, 6);
+    expect(planSongs([], 300, () => 0)).toEqual([]);
+    // Un resto de menos de un segundo no se oye como canción.
+    expect(planSongs([song('a', 'samba', 299.6)], 300, null)).toHaveLength(1);
+    expect(planSongs([song('a', 'samba', 500)], 20, null)).toMatchObject([{ playsSec: 20, cut: true }]);
+  });
+});
+
+describe('finales de la rutina', () => {
+  it('se ofrecen todos los lugares, menos antes del calentamiento, y moverla la deja ahí', () => {
+    const plan = build(dance('samba'), dance('rumba'), withFinal);
+    expect(places(plan)).toEqual([[0, null], [1, 'samba'], [2, 'rumba']]);
+    expect(order(moveBlock(plan, 2, 1))).toEqual(['samba', 'final-1', 'rumba']);
+    const warm = setWarmup(plan, { durationSec: 300, trackIds: [] }, finalTracks);
+    expect(places(warm)).toEqual([[1, 'warmup'], [2, 'samba'], [3, 'rumba']]);
+    // Si ya la arrastraron ahí, su lugar tiene que figurar.
+    expect(places(moveBlock(warm, 3, 0))[0]).toEqual([0, null]);
+  });
+
+  it('cambiar la cantidad agrega al final y quita la última, sin tocar las demás', () => {
+    const one = moveBlock(build(dance('samba'), withFinal), 1, 0);
+    const three = setFinals(one, 3, final, finalTracks);
+    expect(order(three)).toEqual(['final-1', 'samba', 'final-2', 'final-3']);
+    expect(order(setFinals(three, 1, final, finalTracks))).toEqual(['final-1', 'samba']);
+    expect(countFinals(setFinals(three, 9, final, finalTracks))).toBe(MAX_FINALS);
+    expect(blockSeconds(setFinals(three, 0, final, finalTracks).blocks[0]!, finalTracks)).toBe(60 * MIN);
+  });
+
+  it('la incompleta toma la configuración del simulador cuando se completa; las completas y las guardadas no', () => {
+    const standard = createSetup('standard');
+    const partial = build(dance('samba'), (p) => addFinal(p, { setup, name: null }, finalTracks), (p) => addFinal(p, { setup, name: 'Copa' }, finalTracks));
+    expect(completeFinals(partial, { latin: setup, standard }, finalTracks)).toBe(partial);
+    const done = completeFinals(partial, { latin: filled, standard }, finalTracks);
+    expect(done.blocks[1]).toMatchObject({ setup: filled, name: null });
+    expect(done.blocks[2]).toBe(partial.blocks[2]);
+    const longer = applyDurationToAll(filled, 120);
+    expect(completeFinals(done, { latin: longer, standard }, finalTracks)).toBe(done);
+  });
+
+  it('una final ya configurada nunca se reemplaza, aunque le falte una canción', () => {
+    const standard = createSetup('standard');
+    const longer = { ...applyDurationToAll(filled, 90), restSec: 60 };
+    const left = finalTracks.filter(({ danceId }) => danceId !== 'jive');
+    const plan = build(dance('samba'), withFinal);
+    expect(isUnconfigured({ setup, name: null })).toBe(true);
+    expect(isUnconfigured(final)).toBe(false);
+    // Eliminada, o cambiada de baile.
+    expect(completeFinals(plan, { latin: longer, standard }, [...left, song('nueva', 'jive')])).toBe(plan);
+    expect(completeFinals(plan, { latin: longer, standard }, [...left, song('f-jive', 'samba'), song('nueva', 'jive')])).toBe(plan);
+  });
+
+  it('elegir la canción que falta cambia solo ese baile, también en una final guardada', () => {
+    const tracks = [...finalTracks.filter(({ danceId }) => danceId !== 'jive'), song('nueva', 'jive', 52)];
+    const saved = { setup: { ...filled, restSec: 20 }, name: 'Copa' };
+    const plan = [(p: RoutinePlan) => toggleDance(p, 'samba', tracks), (p: RoutinePlan) => addFinal(p, saved, tracks)].reduce((p, edit) => edit(p), createRoutine());
+    const picked = pickFinalSong(plan, 'final-1', 'jive', 'nueva', tracks);
+    expect(picked.blocks[1]).toEqual({
+      ...plan.blocks[1],
+      setup: { ...saved.setup, slots: saved.setup.slots.map((slot) => (slot.danceId === 'jive' ? { ...slot, trackId: 'nueva' } : slot)) },
+    });
+    expect(routineProblems(picked, tracks)).toEqual([]);
+    // La canción nueva es más corta: ese minuto pasa al ritmo, salvo que su tiempo esté puesto a mano.
+    expect(blockSeconds(picked.blocks[0]!, tracks) - blockSeconds(plan.blocks[0]!, tracks)).toBe(60);
+    const custom = setDanceDuration(plan, 'samba', 20 * MIN);
+    expect(blockSeconds(pickFinalSong(custom, 'final-1', 'jive', 'nueva', tracks).blocks[0]!, tracks)).toBe(20 * MIN);
+  });
+
+  it('reconoce cambios sin guardar y copias distintas de la configuración actual', () => {
+    const plan = build(dance('samba'), withFinal);
+    expect(isSamePlan(plan, structuredClone(plan))).toBe(true);
+    expect(isSamePlan(plan, moveBlock(plan, 0, 1))).toBe(false);
+    expect(isSamePlan(setDanceDuration(plan, 'samba', 50 * MIN), plan)).toBe(true);
+    expect(isSameFinal(final, { setup: structuredClone(filled), name: null })).toBe(true);
+    expect(isSameFinal(final, { setup: filled, name: 'Copa' })).toBe(false);
+    expect(isSameFinal(final, { setup, name: null })).toBe(false);
+  });
+});
+
+describe('posición durante la rutina', () => {
+  const tracks = [...finalTracks, song('w1', null, 100), song('w2', 'tango', 100)];
+  const plan = build(
+    dance('samba'),
+    withFinal,
+    (p) => setWarmup(p, { durationSec: 150, trackIds: ['w2', 'borrada', 'w1'] }, tracks),
+    (p) => setDanceDuration(p, 'samba', 300),
+  );
+  const planned = planRun(plan, tracks, () => 0);
+  const timeline = buildTimeline(Array.from({ length: 5 }, () => 112), 10, 1);
+  const run: RoutineRun = {
+    ...planned,
+    items: planned.items.map((item) => (item.kind === 'final' ? { ...item, timeline } : item)),
+  };
+
+  it('arma los elementos de cada bloque; el calentamiento respeta el orden elegido', () => {
+    expect(run.items.map((item) => [item.block, item.kind === 'song' ? item.song.trackId : 'final', item.seconds])).toEqual([
+      [0, 'w2', 100], [0, 'w1', 50], [1, 'f-samba', 200], [1, 'f-samba', 100], [2, 'final', 600],
+    ]);
+    expect([firstItemOf(run, 1), nextBlockItem(run, 0), nextBlockItem(run, 3), nextBlockItem(run, 4)]).toEqual([2, 2, 4, -1]);
+  });
+
+  it('informa actividad, canción, restante, siguiente y progreso', () => {
+    expect(routinePosition(run, 0, 30)).toMatchObject({
+      blockIndex: 0, block: { kind: 'warmup' }, nextBlock: { id: 'samba' }, song: { trackId: 'w2' }, nextSong: { trackId: 'w1' },
+      blockRemainingSec: 120, blockSec: 150, elapsedSec: 30, totalSec: 1050,
+    });
+    expect(routinePosition(run, 3, 50)).toMatchObject({ blockRemainingSec: 50, nextSong: null, nextBlock: { kind: 'final' }, elapsedSec: 400 });
+    expect(routinePosition(run, 4, 115)).toMatchObject({
+      resting: true, song: { danceId: 'chaChaCha' }, nextSong: { danceId: 'samba' }, songRemainingSec: 7, blockRemainingSec: 485, nextBlock: null,
+    });
+    expect(routinePosition(run, 4, 9999)?.progress).toBe(1);
+    expect(routinePosition({ blocks: [], items: [] }, 0, 0)).toBeNull();
+  });
+});

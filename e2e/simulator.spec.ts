@@ -41,8 +41,14 @@ async function setTime(page: Page, label: string, value: string) {
   await field.press('Enter');
 }
 
-async function configure(page: Page, { duration = '5', rest = '2' } = {}) {
+/** El simulador está dentro de Entrenar. */
+async function openFinals(page: Page) {
+  await page.getByRole('link', { name: 'Entrenar' }).click();
   await page.getByRole('link', { name: 'Finales' }).click();
+}
+
+async function configure(page: Page, { duration = '5', rest = '2' } = {}) {
+  await openFinals(page);
   await setTime(page, 'Duración', duration);
   await button(page, 'Aplicar duración a todos').click();
   await setTime(page, 'Descanso entre bailes', rest);
@@ -248,7 +254,7 @@ test('sin descanso, configuración guardada y uso sin conexión', async ({ page,
   await button(page, 'Más acciones para Tema rumba').click();
   await button(page, 'Eliminar canción').click();
   await button(page, 'Eliminar').click();
-  await page.getByRole('link', { name: 'Finales' }).click();
+  await openFinals(page);
   await button(page, 'Cargar «Sin pausas»').click();
   await expect(page.getByTestId('slot-rumba')).toContainText('Sin canciones');
   await expect(button(page, 'Iniciar simulación')).toBeDisabled();
@@ -258,7 +264,7 @@ test('sin descanso, configuración guardada y uso sin conexión', async ({ page,
 
 test('sonido del descanso: aplausos, una canción propia sin baile y una que se eliminó', async ({ page }) => {
   await seedLatin(page);
-  await page.getByRole('link', { name: 'Finales' }).click();
+  await openFinals(page);
   await expect(page.getByLabel('Descanso entre bailes', { exact: true })).toHaveValue('0:10');
   await configure(page, { rest: '4' });
   const sound = page.getByTestId('rest-sound');
@@ -302,7 +308,7 @@ test('sonido del descanso: aplausos, una canción propia sin baile y una que se 
   await button(page, 'Más acciones para Mi espera').click();
   await button(page, 'Eliminar canción').click();
   await button(page, 'Eliminar').click();
-  await page.getByRole('link', { name: 'Finales' }).click();
+  await openFinals(page);
   await expect(page.getByText('La canción elegida ya no está: el descanso va a ser en silencio.')).toBeVisible();
   await start(page);
   await expect(page.getByText(/No se pudo leer el sonido del descanso/)).toBeVisible();
@@ -378,7 +384,7 @@ test('final completa de Standard, con el borrador recuperado después de recarga
     await importFiles(page, [wav(`Tema ${dance}.wav`, 8, 300 + index * 100)], dance);
     await closeSummary(page);
   }
-  await page.getByRole('link', { name: 'Finales' }).click();
+  await openFinals(page);
   await button(page, 'Standard').click();
   await setTime(page, 'Duración', '5');
   await button(page, 'Aplicar duración a todos').click();

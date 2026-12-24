@@ -1,9 +1,10 @@
 import { createId } from '@/core/id';
+import type { RoutineDraft } from '@/domain/routine';
 import { DEFAULT_SETTINGS, type Settings } from '@/domain/settings';
 import type { SimulationDrafts } from '@/domain/simulation';
 import { db, type SavedPlayerState } from './database';
 
-type AutosavedKey = 'simulatorDraft' | 'library';
+type AutosavedKey = 'simulatorDraft' | 'routineDraft' | 'library';
 
 /** Con la versión de la base: un cambio de esquema no convierte lo que quedó acá. */
 const pendingKey = (key: AutosavedKey) => `finalround.pending.${db.verno}.${key}`;
@@ -66,6 +67,17 @@ export function loadSimulationDrafts(): Promise<SimulationDrafts | null> {
 
 export function saveSimulationDrafts(value: SimulationDrafts): Promise<void> {
   return autosave('simulatorDraft', value, () => db.settings.put({ key: 'simulatorDraft', value }));
+}
+
+export function loadRoutineDraft(): Promise<RoutineDraft | null> {
+  return restore('routineDraft', async () => {
+    const row = await db.settings.get('routineDraft');
+    return row?.key === 'routineDraft' ? row.value : null;
+  });
+}
+
+export function saveRoutineDraft(value: RoutineDraft): Promise<void> {
+  return autosave('routineDraft', value, () => db.settings.put({ key: 'routineDraft', value }));
 }
 
 export type PlayerStateSnapshot = Omit<SavedPlayerState, 'key'>;

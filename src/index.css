@@ -199,7 +199,11 @@
   .sheet {
     animation: sheet-in 280ms var(--ease-screen);
   }
-  .sheet::backdrop {
+  .drawer {
+    animation: drawer-in 280ms var(--ease-screen);
+  }
+  .sheet::backdrop,
+  .drawer::backdrop {
     animation: fade-in 200ms ease-out;
   }
   /* El panel que se cerró (ui/sheetExit.ts). Debajo de cualquier otro que se abra. */
@@ -220,6 +224,11 @@
     inset: 0;
     height: fit-content;
     animation: sheet-out 200ms ease-in both;
+  }
+  .sheet-exit > .drawer {
+    position: fixed;
+    inset: 0 auto 0 0;
+    animation: drawer-out 200ms ease-in both;
   }
   .toast {
     animation: rise 200ms ease-out;
@@ -251,7 +260,7 @@
     inset: 0 auto 0 0;
     display: flex;
     justify-content: center;
-    width: 20%;
+    width: 25%;
     /* Alinea la píldora con los iconos: icono (1.75rem), separación y texto, centrados. */
     padding-top: calc((var(--nav-height) - 2.90625rem) / 2);
     transition: transform 260ms var(--ease-screen), opacity 160ms ease-out;
@@ -279,6 +288,12 @@
 }
 @keyframes sheet-out {
   to { transform: translateY(min(100%, 12rem)); opacity: 0; }
+}
+@keyframes drawer-in {
+  from { transform: translateX(-100%); }
+}
+@keyframes drawer-out {
+  to { transform: translateX(-100%); }
 }
 @keyframes fade-in {
   from { opacity: 0; }

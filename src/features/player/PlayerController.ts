@@ -32,7 +32,7 @@ export const RATE_SETTLE_MS = 300;
 
 export type PlayerNotice =
   | { kind: 'missing' | 'unplayable'; title: string }
-  | { kind: 'blocked' | 'allFailed' | 'busy' };
+  | { kind: 'blocked' | 'allFailed' | 'busy' | 'busyRoutine' };
 
 export interface PlayerState extends PlaybackSnapshot {
   queue: QueueState;
@@ -496,7 +496,7 @@ export class PlayerController {
 
   private ensureAvailable(): boolean {
     if (this.session.active) return true;
-    this.store.setState({ notice: { kind: 'busy' } });
+    this.store.setState({ notice: { kind: this.deps.engine.activeOwner === 'routine' ? 'busyRoutine' : 'busy' } });
     return false;
   }
 }

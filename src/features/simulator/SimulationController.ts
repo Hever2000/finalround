@@ -1,25 +1,11 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AudioEngine, AudioSession, AudioSource, NowPlaying, PlaybackFailure, PlaybackSnapshot } from '@/core/audio';
-import { RenderError, type RenderFailure, type RenderProgress, type RenderRequest, type RenderedSimulation } from '@/core/render';
-import type { DanceId } from '@/domain/dances';
-import type { RestSound } from '@/domain/simulation';
+import { RenderError, discardQuietly, type RenderFailure, type RenderProgress, type RenderRequest, type RenderedSimulation } from '@/core/render';
+import { awakeSwitch } from '@/core/wakeLock';
+import type { SimulationPlan, SimulationSong } from '@/domain/simulation';
 import { positionAt, previousTarget, skipTarget, type Timeline } from '@/domain/timeline';
 
-export interface SimulationSong {
-  trackId: string;
-  danceId: DanceId;
-  title: string;
-  artist: string;
-  durationSec: number;
-  playsSec: number;
-}
-
-export interface SimulationPlan {
-  songs: readonly SimulationSong[];
-  fadeSec: number;
-  restSec: number;
-  restSound: RestSound;
-}
+export type { SimulationPlan, SimulationSong };
 
 export type SimulationFailure = RenderFailure | { kind: 'playback' };
 
@@ -77,7 +63,7 @@ export class SimulationController {
   private abort: AbortController | null = null;
   private plan: SimulationPlan | null = null;
   private announcedSegment = -1;
-  private allowSleep: (() => void) | null = null;
+  private readonly setAwake = awakeSwitch(() => this.deps.keepScreenAwake());
 
   constructor(private readonly deps: SimulationDeps) {}
 
@@ -88,6 +74,8 @@ export class SimulationController {
   /** Debe llamarse dentro del toque: iOS habilita el audio en ese momento. */
   start(plan: SimulationPlan): void {
     if (isSimulationActive(this.state) || plan.songs.length === 0) return;
+    // Una rutina en curso no se interrumpe: hay que terminarla antes.
+    if (this.deps.engine.activeOwner === 'routine') return;
     this.plan = plan;
     this.session = this.deps.engine.acquire('simulation', {
       onChange: (snapshot) => this.handleChange(snapshot),
@@ -203,18 +191,4 @@ export class SimulationController {
     if (this.render) discardQuietly(this.render);
     this.render = null;
   }
-
-  private setAwake(awake: boolean): void {
-    if (awake) {
-      this.allowSleep ??= this.deps.keepScreenAwake();
-    } else {
-      this.allowSleep?.();
-      this.allowSleep = null;
-    }
-  }
-}
-
-/** Si el borrado falla, los restos se limpian al abrir la app. */
-function discardQuietly(render: RenderedSimulation): void {
-  void render.discard().catch(() => undefined);
 }

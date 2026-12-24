@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import type { Language, Settings, Theme } from '@/domain/settings';
+import { useBackTo } from '@/ui/backTo';
 import { SelectField } from '@/ui/Field';
 import { PageHeader } from '@/ui/Page';
 import { showToast } from '@/ui/toast';
+import { AboutApp } from './components/AboutApp';
 import { InstallSection } from './components/InstallSection';
 import { SettingsSection } from './components/SettingsSection';
 import { StorageSection } from './components/StorageSection';
@@ -14,12 +16,13 @@ const LANGUAGE_NAMES: Record<Language, string> = { es: 'Español', en: 'English'
 export function SettingsPage() {
   const { t } = useTranslation();
   const { language, theme } = useSettings();
+  const backTo = useBackTo('/');
   const save = (change: Partial<Settings>) => {
     updateSettings(change).catch(() => showToast(t('track.saveFailed')));
   };
   return (
     <div className="max-w-2xl">
-      <PageHeader title={t('settings.title')} />
+      <PageHeader title={t('settings.title')} backTo={backTo} />
       <div>
         <section className="grid gap-4 pb-6 sm:grid-cols-2">
           <SelectField
@@ -42,12 +45,7 @@ export function SettingsPage() {
         <StorageSection />
         <InstallSection />
         <SettingsSection title={t('settings.about')}>
-          <p className="text-muted">{t('settings.version', { version: __APP_VERSION__ })}</p>
-          <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm">
-            {t('settings.limits', { returnObjects: true }).map((limit) => (
-              <li key={limit}>{limit}</li>
-            ))}
-          </ul>
+          <AboutApp />
         </SettingsSection>
       </div>
     </div>

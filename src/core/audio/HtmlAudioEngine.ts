@@ -35,6 +35,7 @@ export class HtmlAudioEngine implements AudioEngine {
   /** La última es la activa; las anteriores esperan para recuperar el elemento. */
   private readonly sessions: SessionEntry[] = [];
   private readonly playingListeners = new Set<(playing: boolean) => void>();
+  private readonly ownerListeners = new Set<() => void>();
   private readonly pendingRevocations = new Set<string>();
   private readonly media = new MediaSessionBridge();
   /** El archivo detrás de cada URL viva, para decodificarlo en el modo en vivo. */
@@ -54,11 +55,14 @@ export class HtmlAudioEngine implements AudioEngine {
     audio.preload = 'auto';
     this.volumeAdjustable = detectVolumeControl(audio);
     preservePitch(audio);
-    for (const event of ['play', 'playing', 'waiting', 'timeupdate', 'durationchange', 'seeked'] as const) {
+    for (const event of ['play', 'playing', 'waiting', 'durationchange', 'seeked'] as const) {
       audio.addEventListener(event, () => this.emitChange());
     }
+    // Al terminar un tema llegan un `timeupdate` y un `pause` antes de `ended`: no es una pausa.
+    audio.addEventListener('timeupdate', () => {
+      if (!audio.ended) this.emitChange();
+    });
     audio.addEventListener('pause', () => {
-      // Al terminar un tema llega un `pause` antes de `ended`: no es una pausa.
       if (audio.ended) return;
       // También las pausas del sistema: una llamada, los auriculares.
       this.live?.leave('paused');
@@ -83,7 +87,17 @@ export class HtmlAudioEngine implements AudioEngine {
     const session = this.createSession(owner);
     this.sessions.push({ session, callbacks });
     this.bindMediaActions();
+    this.ownerListeners.forEach((listener) => listener());
     return session;
+  }
+
+  get activeOwner(): SessionOwner | null {
+    return this.top?.session.owner ?? null;
+  }
+
+  onOwnerChange(listener: () => void): () => void {
+    this.ownerListeners.add(listener);
+    return () => this.ownerListeners.delete(listener);
   }
 
   createSource(blob: Blob): AudioSource {
@@ -160,6 +174,7 @@ export class HtmlAudioEngine implements AudioEngine {
     if (!wasActive) return;
     this.bindMediaActions();
     this.top?.callbacks.onResume?.();
+    this.ownerListeners.forEach((listener) => listener());
   }
 
   private bindMediaActions(): void {
@@ -190,7 +205,7 @@ export class HtmlAudioEngine implements AudioEngine {
     this.priming = false;
     this.failureReported = false;
     this.currentUrl = source.url;
-    // Una final se oye como se preparó: ahí la velocidad no se toca.
+    // Finales y rutinas se oyen como se prepararon: ahí la velocidad no se toca.
     this.live?.setSource(this.top?.session.owner === 'library' ? (this.blobs.get(source.url) ?? null) : null);
     this.pendingSeek = startAt > 0 ? startAt : null;
     // Al cambiar `src`, el navegador repone playbackRate a este valor.

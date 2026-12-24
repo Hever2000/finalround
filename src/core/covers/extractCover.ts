@@ -14,6 +14,16 @@ export async function readPicture(audio: Blob): Promise<Blob | null> {
   return new Blob([new Uint8Array(picture.data)], { type: picture.format });
 }
 
+/** Foto elegida por la persona, recortada al centro. Falla si el archivo no es una imagen. */
+export async function squareImage(file: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    return await drawSquare(bitmap, IMAGE_PX);
+  } finally {
+    bitmap.close();
+  }
+}
+
 function drawSquare(bitmap: ImageBitmap, maxPx: number): Promise<Blob> {
   const side = Math.min(bitmap.width, bitmap.height);
   const px = Math.min(side, maxPx);

@@ -409,6 +409,19 @@ describe('sesión exclusiva', () => {
     expect(audio.currentTime).toBe(30);
   });
 
+  it('avisa que lo ocupado es una rutina', () => {
+    const owners: unknown[] = [];
+    const stop = engine.onOwnerChange(() => owners.push(engine.activeOwner));
+    const routine = engine.acquire('routine', {});
+    controller.playTracks(['a']);
+    expect(state().notice).toEqual({ kind: 'busyRoutine' });
+    expect(engine.activeOwner).toBe('routine');
+    routine.release();
+    expect(engine.activeOwner).toBe('library');
+    stop();
+    expect(owners).toEqual(['routine', 'library']);
+  });
+
   it('recupera su velocidad aunque la otra sesión la haya cambiado', async () => {
     controller.playTracks(['a']);
     await settle();
