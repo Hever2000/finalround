@@ -37,6 +37,8 @@ test('el reproductor se cierra arrastrándolo hacia abajo, sin cortar la música
   await openPlayer(page);
   await drag(page, 195, 150, 400, 20);
   await expect(page).toHaveURL('/library/dance/samba');
+  // La dirección cambia antes que la pantalla: hasta que se monta la siguiente, el reproductor sigue donde se soltó.
+  await expect(page.getByRole('slider', { name: 'Velocidad' })).toHaveCount(0);
   expect(await page.evaluate(() => document.querySelector('main')!.style.transform)).toBe('');
   await expectAdvancing(page);
 
