@@ -71,6 +71,13 @@
 @layer base {
   html {
     background: var(--bg);
+    /*
+     * App instalada en iOS 26: si la página es más baja que la pantalla, el área
+     * visible pierde el alto de la barra de estado y la barra inferior sube
+     * (github.com/frappe/frappe-ui/pull/1284). Con la página a pantalla completa no
+     * pasa. El tope evita un desplazamiento de más cuando el área ya está completa.
+     */
+    min-height: min(100lvh, calc(100% + env(safe-area-inset-top)));
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
   }

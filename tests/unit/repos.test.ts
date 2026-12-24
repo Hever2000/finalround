@@ -133,3 +133,52 @@ it('el borrador del simulador convive con las preferencias', async () => {
   expect((await loadSimulationDrafts())?.discipline).toBe('standard');
   expect(await loadSettings()).toEqual({ language: 'en', theme: 'dark' });
 });
+
+const at = (currentTime: number) => ({ queue: EMPTY_QUEUE, currentTime, rate: 1, volume: 1 });
+
+describe('guardado automático interrumpido', () => {
+  const copies = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => copies.get(key) ?? null,
+    setItem: vi.fn((key: string, value: string) => void copies.set(key, value)),
+    removeItem: (key: string) => void copies.delete(key),
+  };
+
+  beforeEach(() => {
+    copies.clear();
+    vi.stubGlobal('localStorage', storage);
+    return () => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    };
+  });
+
+  it('recupera lo último aunque la base no haya llegado a guardarlo, y solo mientras hace falta', async () => {
+    await savePlayerState(at(1));
+    expect(copies.size).toBe(0);
+    vi.spyOn(db.playerState, 'put').mockRejectedValueOnce(new Error('página cerrada'));
+    await expect(savePlayerState(at(2))).rejects.toThrow();
+    expect(await loadPlayerState()).toMatchObject({ currentTime: 2 });
+    await savePlayerState(at(3));
+    expect(copies.size).toBe(0);
+    expect(await loadPlayerState()).toMatchObject({ currentTime: 3 });
+  });
+
+  it('al completarse un guardado viejo no se pierde la copia del que sigue en curso, aunque sean iguales', async () => {
+    const first = savePlayerState(at(1));
+    vi.spyOn(db.playerState, 'put').mockReturnValueOnce(new Promise(() => undefined) as never);
+    void savePlayerState(at(1));
+    await first;
+    expect(copies.size).toBe(1);
+  });
+
+  it('sin lugar para la copia, no queda una más vieja que lo guardado', async () => {
+    vi.spyOn(db.playerState, 'put').mockRejectedValueOnce(new Error('página cerrada'));
+    await expect(savePlayerState(at(1))).rejects.toThrow();
+    storage.setItem.mockImplementationOnce(() => {
+      throw new Error('QuotaExceededError');
+    });
+    await savePlayerState(at(2));
+    expect(await loadPlayerState()).toMatchObject({ currentTime: 2 });
+  });
+});

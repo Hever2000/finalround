@@ -62,3 +62,18 @@ it('dos vistas comparten la URL, y se revoca un rato después de la última', as
   vi.advanceTimersByTime(60_000);
   expect(live.size).toBe(0);
 });
+
+it('al pasar al otro tamaño se ve la tapa desde el principio, en el mismo elemento', async () => {
+  const track = makeTrack({ id: 'paso', danceId: 'samba' });
+  await addTrack(track, new Blob(['audio']), null);
+  await saveCover('paso', image());
+  const bar = render(<Artwork track={track} />);
+  await waitFor(() => expect(srcOf(bar.container)).toMatch(/^blob:/));
+  const thumb = srcOf(bar.container);
+  const player = render(<Artwork track={track} size="image" />);
+  const element = player.container.querySelector('img');
+  expect(srcOf(player.container)).toBe(thumb);
+  await waitFor(() => expect(srcOf(player.container)).not.toBe(thumb));
+  expect(srcOf(player.container)).toMatch(/^blob:/);
+  expect(player.container.querySelector('img')).toBe(element);
+});

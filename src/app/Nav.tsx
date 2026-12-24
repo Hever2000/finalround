@@ -52,7 +52,7 @@ export function SideNav() {
   return (
     <nav aria-label={t('nav.label')} className="hidden w-60 shrink-0 overflow-y-auto px-3 py-6 lg:block">
       <p className="mb-6 flex items-center gap-3 px-3 font-display text-2xl font-extrabold tracking-tight">
-        <img src="/icons/couple-192.png" alt="" className="size-9" />
+        <img src="/icons/dancers-192.png" alt="" className="size-9" />
         FinalRound
       </p>
       <ul className="space-y-1">
