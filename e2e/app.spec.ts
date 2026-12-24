@@ -74,6 +74,55 @@ test('avanza solo al terminar, y conserva cola y posición al recargar', async (
   await expectAdvancing(page);
 });
 
+/** Otra pestaña ocupa el almacenamiento: lo que se guarde ahora espera su turno. */
+const holdStorage = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open('finalround');
+        open.onsuccess = () => {
+          const store = open.result.transaction(['settings', 'playerState'], 'readwrite').objectStore('settings');
+          const end = performance.now() + 500;
+          const hold = () => {
+            store.get('app').onsuccess = () => {
+              resolve();
+              if (performance.now() < end) hold();
+              else open.result.close();
+            };
+          };
+          hold();
+        };
+      }),
+  );
+
+test('lo recién elegido se conserva aunque la página se cierre antes de que termine de guardarse', async ({ page, context }) => {
+  await seedTango(page);
+  await page.getByRole('button', { name: 'Reproducir B largo' }).click();
+  await expectAdvancing(page);
+  await region(page).getByRole('button', { name: 'Pausar' }).click();
+  const other = await context.newPage();
+  await other.goto('/theme-init.js');
+
+  await page.goto('/simulator');
+  for (const name of ['Standard', 'Latin', 'Standard']) {
+    const discipline = page.getByRole('button', { name, exact: true });
+    await expect(discipline).toHaveAttribute('aria-pressed', 'false');
+    await holdStorage(other);
+    await discipline.click();
+    await page.reload();
+    await expect(discipline).toHaveAttribute('aria-pressed', 'true');
+  }
+
+  await page.goto('/player');
+  for (const rate of ['0.99', '0.98', '0.97']) {
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('B largo');
+    await holdStorage(other);
+    await page.getByRole('button', { name: 'Más lento' }).click();
+    await page.reload();
+    await expect(page.getByRole('slider', { name: 'Velocidad' })).toHaveValue(rate);
+  }
+});
+
 test('funciona sin conexión después de la primera carga', async ({ page, context }) => {
   await seedTango(page);
   await page.evaluate(() => navigator.serviceWorker.ready);
