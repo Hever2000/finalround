@@ -47,8 +47,8 @@ Estado de cada afirmación:
 ## En todas las plataformas
 
 - **La música existe solo en el dispositivo.** Borrar los datos del navegador o desinstalar la app puede eliminarla. La copia de seguridad se hace a mano, desde Ajustes, y no hay sincronización.
-- **La copia admite hasta 4 GB**, el límite de un ZIP común. No incluye la cola ni los borradores sin guardar.
-- **La copia no se probó en un teléfono real.** En iPhone se guarda desde el panel de compartir, y no sabemos si una biblioteca muy grande agota la memoria en ese paso.
+- **En iPhone la copia va en partes de unos 100 MB**, y hay que guardarlas de a una: WebKit carga entero en memoria lo que se comparte. En los demás, solo se divide al pasar los 4 GB de un ZIP. No incluye la cola ni los borradores sin guardar.
+- **Las partes todavía no se probaron en un iPhone real.** Una sola copia de 600 MB (versión 0.5.0) no llegaba a abrir el panel de compartir.
 - **Safari en Mac puede descomprimir el ZIP al descargarlo.** Hay que desactivar «Abrir archivos seguros al descargarlos»: solo se restaura el ZIP original.
 - **Sin conexión:** hace falta abrir la app una vez con Internet y esperar a que termine de guardarse.
 - **Formatos:** solo MP3 y WAV sin protección. No se puede usar música de Spotify, Apple Music ni otros servicios.

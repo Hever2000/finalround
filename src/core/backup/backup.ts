@@ -1,6 +1,7 @@
 import { backupFileName, createManifest, parseManifest, type BackupManifest } from '@/domain/backup';
 import { dayOf } from '@/domain/calendar';
 import type { Profile } from '@/domain/profile';
+import type { Track } from '@/domain/track';
 import { addTrack, findByFingerprint, getAudioBlob, mergeLibrary, readLibrary } from '../db';
 import { availableBytes, isQuotaError } from '../storage/storage';
 import { crc32, createZip, MAX_ZIP_BYTES, readZip, type StoredEntry, type ZipEntry } from './zip';
@@ -10,9 +11,7 @@ export type BackupFailure =
   | 'invalid'
   /** La hizo una versión más nueva de la app. */
   | 'newer'
-  | 'quota'
-  /** Más de 4 GB: no entra en un ZIP común. */
-  | 'tooLarge';
+  | 'quota';
 
 export class BackupError extends Error {
   constructor(readonly reason: BackupFailure) {
@@ -26,21 +25,29 @@ export interface RestoreSummary {
   existing: number;
   /** Su audio no coincide con el que se guardó. */
   damaged: number;
+  /** Están en una parte que no se eligió. */
+  missing: number;
 }
 
 type Progress = (done: number, total: number) => void;
 
 const MANIFEST = 'finalround.json';
 const PHOTO = 'perfil';
-/** Lugar de sobra para el índice y los datos, que son texto. */
-const MARGIN_BYTES = 50_000_000;
+/** Lugar de sobra para los datos, que son texto, dentro de un ZIP al máximo. */
+const MARGIN_BYTES = 100_000_000;
 
-/** La biblioteca entera en un archivo, sin cargar la música en memoria. */
-export async function createBackup(onProgress: Progress = () => undefined): Promise<File> {
+type SavedTrack = BackupManifest['tracks'][number];
+
+/**
+ * La biblioteca entera, sin cargar la música en memoria. Con más de `partBytes`
+ * de audio va en varias partes: cada una es un ZIP completo, con todos los datos
+ * y un tramo de la música, así que ninguna depende de las demás.
+ */
+export async function createBackup(partBytes = MAX_ZIP_BYTES - MARGIN_BYTES, onProgress: Progress = () => undefined): Promise<File[]> {
   const { tracks, profile, ...library } = await readLibrary();
   const used = new Set<string>();
-  const saved: BackupManifest['tracks'] = [];
-  const entries: ZipEntry[] = [];
+  const saved: SavedTrack[] = [];
+  const parts: ZipEntry[][] = [[]];
   let bytes = 0;
   for (const track of tracks) {
     const blob = await getAudioBlob(track.id);
@@ -48,10 +55,13 @@ export async function createBackup(onProgress: Progress = () => undefined): Prom
     if (!blob) continue;
     const file = `musica/${backupFileName(track, used)}`;
     saved.push({ ...track, file });
-    entries.push({ name: file, blob });
+    if (bytes > 0 && bytes + blob.size > partBytes) {
+      parts.push([]);
+      bytes = 0;
+    }
+    parts.at(-1)!.push({ name: file, blob });
     bytes += blob.size;
   }
-  if (bytes > MAX_ZIP_BYTES - MARGIN_BYTES) throw new BackupError('tooLarge');
 
   const photo = profile?.photo ?? null;
   const createdAt = Date.now();
@@ -61,14 +71,21 @@ export async function createBackup(onProgress: Progress = () => undefined): Prom
     tracks: saved,
     profile: profile && { ...profile, photo: photo && { file: PHOTO, mime: photo.type } },
   });
-  if (photo) entries.push({ name: PHOTO, blob: photo });
-  entries.push({ name: MANIFEST, blob: new Blob([JSON.stringify(manifest)]) });
+  const common: ZipEntry[] = [{ name: MANIFEST, blob: new Blob([JSON.stringify(manifest)]) }];
+  if (photo) common.push({ name: PHOTO, blob: photo });
 
+  let finished = 0;
   onProgress(0, saved.length);
-  const zip = await createZip(entries, (done) => {
-    if (done <= saved.length) onProgress(done, saved.length);
-  });
-  return new File([zip], `FinalRound-${dayOf(createdAt)}.zip`, { type: 'application/zip' });
+  const files: File[] = [];
+  for (const [index, songs] of parts.entries()) {
+    const zip = await createZip([...songs, ...common], (done) => {
+      if (done <= songs.length) onProgress(finished + done, saved.length);
+    });
+    finished += songs.length;
+    const suffix = parts.length > 1 ? `-${index + 1}de${parts.length}` : '';
+    files.push(new File([zip], `FinalRound-${dayOf(createdAt)}${suffix}.zip`, { type: 'application/zip' }));
+  }
+  return files;
 }
 
 type RestoredListener = () => void;
@@ -82,7 +99,12 @@ export function onBackupRestored(listener: RestoredListener): () => void {
 
 const isIntact = async ({ blob, crc }: StoredEntry): Promise<boolean> => (await crc32(blob)) === crc;
 
-async function openBackup(file: Blob): Promise<{ manifest: BackupManifest; entries: Map<string, StoredEntry> }> {
+interface OpenBackup {
+  manifest: BackupManifest;
+  entries: Map<string, StoredEntry>;
+}
+
+async function openBackup(file: Blob): Promise<OpenBackup> {
   const entries = await readZip(file);
   const stored = entries?.get(MANIFEST);
   if (!entries || !stored || !(await isIntact(stored))) throw new BackupError('invalid');
@@ -91,53 +113,89 @@ async function openBackup(file: Blob): Promise<{ manifest: BackupManifest; entri
   return { manifest, entries };
 }
 
-async function readProfile({ profile }: BackupManifest, entries: Map<string, StoredEntry>): Promise<Profile | null> {
+async function readProfile({ manifest: { profile }, entries }: OpenBackup): Promise<Profile | null> {
   if (!profile) return null;
   const photo = profile.photo && entries.get(profile.photo.file);
   const blob = photo && (await isIntact(photo)) ? photo.blob : null;
   return { ...profile, photo: blob && blob.slice(0, blob.size, profile.photo!.mime) };
 }
 
-/**
- * Suma una copia a lo que haya. Las canciones se guardan de a una: si se corta,
- * alcanza con repetirla, porque reconoce por su huella las que ya entraron.
- */
-export async function restoreBackup(
-  file: Blob,
-  onProgress: Progress = () => undefined,
-  available: () => Promise<number | null> = availableBytes,
-): Promise<RestoreSummary> {
-  const { manifest, entries } = await openBackup(file);
-  const total = manifest.tracks.length;
-  onProgress(0, total);
+/** Cada canción una sola vez, con todos los lugares donde está su audio. */
+function songsOf(backups: readonly OpenBackup[]): { track: Track; audio: StoredEntry[] }[] {
+  const songs = new Map<string, { track: Track; audio: StoredEntry[] }>();
+  for (const { manifest, entries } of backups) {
+    for (const { file, ...track } of manifest.tracks) {
+      const song = songs.get(track.fingerprint) ?? { track, audio: [] };
+      const stored = entries.get(file);
+      if (stored) song.audio.push(stored);
+      songs.set(track.fingerprint, song);
+    }
+  }
+  return [...songs.values()];
+}
 
+/** Con qué id está en este dispositivo cada canción de la copia. */
+async function currentIds({ tracks }: BackupManifest): Promise<Map<string, string>> {
   const ids = new Map<string, string>();
-  for (const { id, fingerprint } of manifest.tracks) {
+  for (const { id, fingerprint } of tracks) {
     const current = await findByFingerprint(fingerprint);
     if (current) ids.set(id, current.id);
   }
-  const needed = manifest.tracks.reduce((sum, track) => sum + (ids.has(track.id) ? 0 : (entries.get(track.file)?.blob.size ?? 0)), 0);
+  return ids;
+}
+
+/**
+ * Suma una copia, entera o en partes, a lo que haya. Las canciones se guardan de
+ * a una: si se corta, alcanza con repetirla, porque reconoce por su huella las
+ * que ya entraron. Las listas van al final, con todas las canciones en su lugar.
+ */
+export async function restoreBackup(
+  files: readonly Blob[],
+  onProgress: Progress = () => undefined,
+  available: () => Promise<number | null> = availableBytes,
+): Promise<RestoreSummary> {
+  const backups: OpenBackup[] = [];
+  for (const file of files) backups.push(await openBackup(file));
+  // Puede haber partes de dos copias: ante la duda vale la última.
+  backups.sort((a, b) => b.manifest.createdAt - a.manifest.createdAt);
+
+  const songs = songsOf(backups);
+  onProgress(0, songs.length);
+  const present = new Set<string>();
+  let needed = 0;
+  for (const { track, audio } of songs) {
+    if (await findByFingerprint(track.fingerprint)) present.add(track.fingerprint);
+    else needed += audio[0]?.blob.size ?? 0;
+  }
   const free = await available();
   if (free !== null && free < needed) throw new BackupError('quota');
 
-  const summary: RestoreSummary = { added: 0, existing: ids.size, damaged: 0 };
+  const summary: RestoreSummary = { added: 0, existing: present.size, damaged: 0, missing: 0 };
   try {
-    for (const [index, { file: name, ...track }] of manifest.tracks.entries()) {
-      const stored = entries.get(name);
-      if (!ids.has(track.id)) {
-        if (stored && (await isIntact(stored))) {
-          await addTrack(track, stored.blob.slice(0, stored.blob.size, track.mime), null);
-          summary.added += 1;
-        } else {
-          summary.damaged += 1;
-        }
-      }
-      onProgress(index + 1, total);
+    for (const [index, { track, audio }] of songs.entries()) {
+      if (!present.has(track.fingerprint)) summary[await restoreSong(track, audio)] += 1;
+      onProgress(index + 1, songs.length);
     }
-    await mergeLibrary(manifest, await readProfile(manifest, entries), ids);
+    const merged = new Set<number>();
+    for (const backup of backups) {
+      // Todas las partes de una copia llevan los mismos datos.
+      if (merged.has(backup.manifest.createdAt)) continue;
+      merged.add(backup.manifest.createdAt);
+      await mergeLibrary(backup.manifest, await readProfile(backup), await currentIds(backup.manifest));
+    }
   } catch (error) {
     throw isQuotaError(error) ? new BackupError('quota') : error;
   }
   for (const listener of restoredListeners) listener();
   return summary;
+}
+
+async function restoreSong(track: Track, audio: readonly StoredEntry[]): Promise<'added' | 'damaged' | 'missing'> {
+  if (audio.length === 0) return 'missing';
+  for (const stored of audio) {
+    if (!(await isIntact(stored))) continue;
+    await addTrack(track, stored.blob.slice(0, stored.blob.size, track.mime), null);
+    return 'added';
+  }
+  return 'damaged';
 }

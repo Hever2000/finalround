@@ -80,6 +80,7 @@ Un ZIP sin comprimir con `finalround.json` (los datos), `musica/` y la foto del 
 | Sincronizar con un servidor | Necesita cuentas y rompe la idea de que nada sale del dispositivo |
 
 - **Memoria.** El archivo es un `Blob` hecho de referencias a los audios de la base. Solo se lee de a 1 MB, para la suma de control (CRC-32), que al restaurar detecta canciones dañadas.
+- **Partes en iPhone.** `navigator.share` no sigue esa regla: WebKit lee entero en memoria cada archivo, y lo copia (`ShareDataReader.cpp`). Con 600 MB el panel no se abría. Por eso `partBytes` divide la música en ZIP de unos 100 MB. Cada parte lleva todos los datos y sirve sola; las listas se arman al final, con las canciones de todas las partes elegidas. Descargar con un enlace evitaría la memoria, pero hay reportes de que falla en la app instalada ([167341](https://bugs.webkit.org/show_bug.cgi?id=167341)).
 - **Restaurar es sumar.** Una canción que ya está se reconoce por su huella y las listas pasan a apuntar a ella. Solo se le completa lo vacío: baile, favorito y tempo. Las filas con el mismo id y los ajustes ya elegidos quedan como estaban.
 - **Si se corta, se repite.** Cada canción se guarda en su propia transacción y el resto en una sola al final. Repetirla no duplica nada.
 - **Primero se revisa.** `parseManifest` controla todos los datos antes de escribir: una fila mal formada rompería las pantallas en cada arranque.
