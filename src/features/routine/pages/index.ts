@@ -1,4 +1,4 @@
-export { HistoryPage } from './HistoryPage';
+export { FullTrainingPage } from './FullTrainingPage';
 export { RoutinePage } from './RoutinePage';
 export { RunPage } from './RunPage';
 export { SetupPage } from './SetupPage';

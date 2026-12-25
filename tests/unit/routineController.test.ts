@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HtmlAudioEngine } from '@/core/audio/HtmlAudioEngine';
 import type { PlayerStateSnapshot } from '@/core/db';
+import { PracticeRecorder } from '@/core/practice/PracticeRecorder';
 import { RenderError, type RenderRequest, type RenderedSimulation } from '@/core/render';
+import { dayOf } from '@/domain/calendar';
 import type { DanceId } from '@/domain/dances';
-import { addFinal, createRoutine, setDanceDuration, setWarmup, toggleDance, type RoutinePlan } from '@/domain/routine';
+import { addFinal, createRoutine, setWarmup, toggleDance, type RoutinePlan } from '@/domain/routine';
 import { createSetup, applyDurationToAll } from '@/domain/simulation';
 import { buildTimeline } from '@/domain/timeline';
 import type { Track } from '@/domain/track';
@@ -26,18 +28,27 @@ const tracks: Track[] = [
   ...setup.slots.map(({ danceId }) => song(`f-${danceId}`, danceId)),
 ];
 
+const once = (title: string) => ({ title, plays: 1 });
+
+/** Un solo baile ocupa todo el tiempo de baile; acá hacen falta duraciones cortas. */
+const lasting = (current: RoutinePlan, durationSec: number): RoutinePlan => ({
+  ...current,
+  blocks: current.blocks.map((block) => (block.kind === 'dance' ? { ...block, durationSec } : block)),
+});
+
 /** Calentamiento 100 s, Tango 150 s (una entera y una cortada en 50) y una final de 140 s. */
 const plan: RoutinePlan = [
   (p: RoutinePlan) => toggleDance(p, 'tango', tracks),
-  (p: RoutinePlan) => setDanceDuration(p, 'tango', 150),
   (p: RoutinePlan) => addFinal(p, { setup, name: null }, tracks),
   (p: RoutinePlan) => setWarmup(p, { durationSec: 100, trackIds: ['calor'] }, tracks),
+  (p: RoutinePlan) => lasting(p, 150),
 ].reduce((current, edit) => edit(current), createRoutine());
 
 let audio: FakeAudio;
 let engine: HtmlAudioEngine;
 let player: PlayerController;
 let controller: RoutineController;
+let recorder: PracticeRecorder;
 let clock: number;
 let names: Map<string, string>;
 let render: ReturnType<typeof vi.fn<(request: RenderRequest, signal: AbortSignal) => Promise<RenderedSimulation>>>;
@@ -97,15 +108,14 @@ beforeEach(() => {
     const blob = named(songs.length > 1 ? 'final' : `corte-${songs[0]!.trackId}`, timeline.totalFrames);
     return { blob, timeline, channels: 2, restSoundFailed: false, discard };
   });
+  recorder = new PracticeRecorder({ engine, save: saveWorkout, createId: () => 'w', now: () => clock });
   controller = new RoutineController({
     engine,
     render,
     getBlob,
-    saveWorkout,
+    recorder,
     describe: ({ song: { title }, resting }) => ({ title: resting ? 'Descanso' : title, artist: '', album: '', artwork: [] }),
     keepScreenAwake: keepAwake,
-    createId: () => 'w',
-    now: () => clock,
     random: () => 0,
   });
 });
@@ -249,12 +259,20 @@ describe('historial', () => {
       playOut();
       await settle();
     }
-    const workout: Workout = {
-      id: 'w', startedAt: 1_000_000, totalSec: 390, finals: 1, routineName: 'Martes', completed: true,
+    const summary = {
+      totalSec: 350, finals: 1, routineName: 'Martes', completed: true,
       dances: { tango: 150, chaChaCha: 20, samba: 20, rumba: 20, pasoDoble: 20, jive: 20 },
     };
-    expect(state().workout).toEqual(workout);
-    expect(saved()).toEqual(workout);
+    expect(state().workout).toEqual(summary);
+    expect(saved()).toEqual({
+      ...summary, id: 'w', startedAt: 1_000_000, day: dayOf(1_000_000), source: 'routine',
+      songs: {
+        calor: once('calor'),
+        // Entera y después cortada: dos veces.
+        tango: { title: 'tango', plays: 2 },
+        ...Object.fromEntries(setup.slots.map(({ trackId }) => [trackId, once(trackId!)])),
+      },
+    });
   });
 
   it('no cuenta pausas ni lo que se saltea, tampoco moviendo la barra del sistema', async () => {
@@ -272,8 +290,8 @@ describe('historial', () => {
     expect(totalSec).toBeGreaterThanOrEqual(40);
     expect(totalSec).toBeLessThanOrEqual(41);
     expect({ completed, finals }).toEqual({ completed: false, finals: 0 });
-    // Menos de un minuto no queda en el historial.
-    expect(saveWorkout).not.toHaveBeenCalled();
+    // También lo corto es práctica.
+    expect(saved()).toMatchObject({ totalSec, completed: false });
   });
 
   it('cuenta lo que sonó con la página suspendida', async () => {
@@ -282,32 +300,43 @@ describe('historial', () => {
     expect(saved()?.totalSec).toBe(95);
   });
 
-  it('se va guardando desde el minuto, y al ocultar la app', async () => {
+  it('se va guardando mientras suena, y al ocultar la app', async () => {
     await start();
-    for (let step = 0; step < 59; step += 1) play(1);
+    for (let step = 0; step < 14; step += 1) play(1);
     expect(saveWorkout).not.toHaveBeenCalled();
     play(1);
+    expect(saved()).toMatchObject({ id: 'w', totalSec: 15, completed: false });
+    for (let step = 0; step < 5; step += 1) play(1);
     expect(saveWorkout).toHaveBeenCalledOnce();
-    for (let step = 0; step < 14; step += 1) play(1);
-    expect(saveWorkout).toHaveBeenCalledOnce();
-    controller.save();
-    expect(saved()).toMatchObject({ id: 'w', totalSec: 74, completed: false });
+    await recorder.save();
+    expect(saved()).toMatchObject({ id: 'w', totalSec: 20 });
     controller.finish();
-    expect(state()).toMatchObject({ phase: 'finished', workout: { totalSec: 74, completed: false } });
+    expect(state()).toMatchObject({ phase: 'finished', workout: { totalSec: 20, completed: false } });
     expect(discard).toHaveBeenCalledTimes(2);
   });
 
-  it('mientras suena se sabe cuál es el que se está registrando', async () => {
+  it('dos entrenamientos seguidos son dos registros, y entre uno y otro la biblioteca va aparte', async () => {
+    let id = 0;
+    recorder = new PracticeRecorder({ engine, save: saveWorkout, createId: () => `w${(id += 1)}`, now: () => clock });
+    Object.assign(controller, { deps: { ...(controller as unknown as { deps: object }).deps, recorder } });
     await start();
-    expect(state().recordingId).toBe('w');
+    play(20);
     controller.finish();
-    expect(state().recordingId).toBeNull();
+    controller.dismiss();
+    player.playTracks(['a']);
+    await settle();
+    play(30);
+    await start();
+    play(40);
+    controller.finish();
+    const rows = new Map(saveWorkout.mock.calls.map(([row]) => [row.id, row]));
+    expect([...rows.values()].map(({ source, totalSec }) => [source, totalSec])).toEqual([['routine', 20], ['library', 30], ['routine', 40]]);
   });
 
   it('avisa si no se pudo guardar', async () => {
     await start();
-    play(70);
     saveWorkout.mockRejectedValue(new Error('lleno'));
+    play(70);
     controller.finish();
     await settle();
     expect(state()).toMatchObject({ phase: 'finished', saveFailed: true });
@@ -361,7 +390,7 @@ describe('fallas', () => {
   });
 
   it('si no se puede abrir nada, falla y devuelve el audio', async () => {
-    const onlyTango = setDanceDuration(toggleDance(createRoutine(), 'tango', tracks), 'tango', 100);
+    const onlyTango = lasting(toggleDance(createRoutine(), 'tango', tracks), 100);
     vi.spyOn(audio, 'play').mockImplementation(() => Promise.reject(new DOMException('', 'NotSupportedError')));
     await start(onlyTango);
     expect(state()).toMatchObject({ phase: 'failed', failure: { kind: 'playback' } });

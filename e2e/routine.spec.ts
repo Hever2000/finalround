@@ -41,7 +41,7 @@ async function seed(page: Page) {
 }
 
 async function setTime(page: Page, label: string, value: string) {
-  const field = page.getByLabel(label, { exact: true });
+  const field = page.getByRole('textbox', { name: label, exact: true });
   await field.fill(value);
   await field.press('Enter');
 }
@@ -55,8 +55,14 @@ async function configureFinal(page: Page, duration: string, rest: string) {
   await expect(button(page, 'Iniciar simulación')).toBeEnabled();
 }
 
-async function newRoutine(page: Page) {
+/** Las rutinas están en "Entrenamiento completo", dentro de Entrenar. */
+async function openTraining(page: Page) {
   await page.getByRole('link', { name: 'Entrenar' }).click();
+  await page.getByRole('link', { name: /^Entrenamiento completo/ }).click();
+}
+
+async function newRoutine(page: Page) {
+  await openTraining(page);
   await button(page, 'Crear rutina').click();
   await expect(heading(page)).toHaveText('Armar rutina');
 }
@@ -134,17 +140,17 @@ test('reparte 60 minutos en 25, 25 y 10, deja editar y ordenar, y la rutina guar
   await expect(page.getByTestId('routine-used')).toHaveText('1:00:00');
   await expect(button(page, 'Comenzar')).toBeEnabled();
 
-  // Pasarse no achica nada: avisa y no deja empezar. Un número solo son minutos.
+  // Lo que gana uno lo cede el otro; la final no cambia. Un número solo son minutos.
   await row(page, 'samba').getByRole('button', { name: /25:00/ }).click();
-  await setTime(page, 'Duración', '30');
+  await setTime(page, 'Samba', '30');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('alert')).toContainText('Te pasaste por 5:00');
-  await expect(button(page, 'Comenzar')).toBeDisabled();
-  await expect(row(page, 'chaChaCha')).toContainText('25:00');
-  await row(page, 'chaChaCha').getByRole('button', { name: /25:00/ }).click();
-  await setTime(page, 'Duración', '18:30');
+  await expect(row(page, 'chaChaCha')).toContainText('20:00');
+  await row(page, 'chaChaCha').getByRole('button', { name: /20:00/ }).click();
+  await setTime(page, 'Cha-Cha-Cha', '18:30');
   await page.keyboard.press('Escape');
-  await expect(page.getByText('Sobran 1:30 sin asignar.')).toBeVisible();
+  await expect(row(page, 'samba')).toContainText('31:30');
+  await expect(row(page, 'final-1')).toContainText('10:00');
+  await expect(page.getByTestId('routine-used')).toHaveText('1:00:00');
   await expect(button(page, 'Comenzar')).toBeEnabled();
 
   // La final, después de Samba.
@@ -183,7 +189,7 @@ test('reparte 60 minutos en 25, 25 y 10, deja editar y ordenar, y la rutina guar
   await expect(page.getByText('60 min', { exact: true })).toBeVisible();
 
   // Lo que se cambia queda pendiente hasta guardarlo.
-  await row(page, 'samba').getByRole('button', { name: /30:00/ }).click();
+  await row(page, 'samba').getByRole('button', { name: /31:30/ }).click();
   await button(page, 'Quitar ritmo').click();
   await expect(page.getByText('Con cambios sin guardar')).toBeVisible();
   await page.reload();
@@ -195,9 +201,9 @@ test('reparte 60 minutos en 25, 25 y 10, deja editar y ordenar, y la rutina guar
   await expect(dialog(page)).toContainText('¿Descartar la rutina sin guardar?');
   await button(page, 'Descartar').click();
   await expect(blocks(page)).toContainText(['Cha-Cha-Cha', 'Samba', 'Final']);
-  await expect(row(page, 'samba')).toContainText('30:00');
+  await expect(row(page, 'samba')).toContainText('31:30');
   await expect(row(page, 'chaChaCha')).toContainText('18:30');
-  await button(page, 'Repartir de nuevo').click();
+  await button(page, 'Repartir por igual').click();
   await expect(row(page, 'samba')).toContainText('25:00');
   await button(page, 'Guardar cambios').click();
   await expect(page.getByText('Con cambios sin guardar')).toHaveCount(0);
@@ -266,7 +272,7 @@ test('avisa lo que falta: tiempo de más, ritmos y calentamiento sin canciones, 
   await expect(button(page, 'Comenzar')).toBeEnabled();
 });
 
-test('una rutina entera pasa sola de una actividad a la otra y queda en el historial', async ({ page }) => {
+test('una rutina entera pasa sola de una actividad a la otra y queda en las estadísticas', async ({ page }) => {
   test.setTimeout(120_000);
   await seed(page);
   // La cola de la biblioteca tiene que sobrevivir.
@@ -346,20 +352,20 @@ test('una rutina entera pasa sola de una actividad a la otra y queda en el histo
   await bar.getByRole('link').click();
   await expect(page.getByText('Es la última actividad')).toBeVisible();
 
-  // Más de un minuto de música, acelerando el audio real.
+  // Lo que falta, acelerando el audio real.
   await page.evaluate(() => {
     document.querySelector('audio')!.playbackRate = 4;
   });
-  // Mientras tanto ya figura en el historial, pero no se puede borrar: se sigue escribiendo.
+  // Mientras tanto ya figura en las estadísticas, pero no se puede borrar: se sigue escribiendo.
   await page.getByRole('link', { name: 'Entrenar' }).click();
-  await page.getByRole('link', { name: 'Historial' }).click();
-  await expect(page.getByText('En curso', { exact: true })).toBeVisible({ timeout: 25_000 });
-  await expect(page.getByRole('button', { name: /^Eliminar entrenamiento/ })).toHaveCount(0);
+  await page.getByRole('link', { name: /^Estadísticas/ }).click();
+  await expect(page.getByTestId('day-detail')).toContainText('Rumba', { timeout: 25_000 });
+  await expect(button(page, 'Borrar este día')).toHaveCount(0);
   await bar.getByRole('link').click();
   for (let song = 0; song < 3; song += 1) await letItEnd(page);
   await nearEnd(page);
   await expect(heading(page)).toHaveText('Rutina completa', { timeout: 10_000 });
-  await expect(page.getByText('Quedó guardado en el historial.')).toBeVisible();
+  await expect(page.getByText('Quedó guardado en Estadísticas.')).toBeVisible();
   await expect(page.getByText('1 final completa')).toBeVisible();
   await expect.poll(() => tempParts(page)).toBe(0);
 
@@ -371,20 +377,20 @@ test('una rutina entera pasa sola de una actividad a la otra y queda en el histo
   await player.getByRole('button', { name: 'Reproducir' }).click();
   await expectAdvancing(page);
 
-  await page.goto('/training/history');
-  const entry = page.getByRole('main').getByRole('listitem').filter({ has: page.getByRole('heading', { level: 2 }) });
-  await expect(entry).toHaveCount(1);
-  await expect(entry.getByRole('heading')).toContainText(String(new Date().getFullYear()));
-  await expect(entry).toContainText('Rumba');
-  await expect(entry).toContainText('Samba');
-  await expect(entry).toContainText('1 final completa');
-  // Lo salteado no cuenta: sonó poco más de un minuto de los quince.
-  const [, minutes] = /(\d+):\d\d de entrenamiento/.exec(await entry.innerText())!;
-  expect(Number(minutes)).toBeGreaterThanOrEqual(1);
-  expect(Number(minutes)).toBeLessThan(4);
-  await page.getByRole('button', { name: /^Eliminar entrenamiento/ }).click();
+  await page.goto('/training/stats');
+  const day = page.getByTestId('day-detail');
+  await expect(day).toContainText('Rumba');
+  await expect(day).toContainText('Samba');
+  await expect(day).toContainText(/Finales realizadas\s*1/);
+  await expect(day).toContainText(/Entrenamientos completos\s*1/);
+  // Lo salteado no cuenta: de los quince minutos sonó menos de uno y medio, en tiempo real.
+  const [, amount, unit] = /(\d+) (s|min)/.exec(await day.innerText())!;
+  const heard = Number(amount) * (unit === 's' ? 1 : 60);
+  expect(heard).toBeGreaterThanOrEqual(15);
+  expect(heard).toBeLessThanOrEqual(90);
+  await button(page, 'Borrar este día').click();
   await button(page, 'Eliminar').click();
-  await expect(page.getByText('Todavía no hay entrenamientos')).toBeVisible();
+  await expect(page.getByText('Todavía no hay práctica registrada')).toBeVisible();
 });
 
 test('saltar, volver al comienzo, terminar antes y no mezclarse con una final suelta', async ({ page }) => {
@@ -406,7 +412,7 @@ test('saltar, volver al comienzo, terminar antes y no mezclarse con una final su
 
   // Durante una rutina no se puede empezar una final ni usar el reproductor.
   await page.getByRole('link', { name: 'Entrenar' }).click();
-  await page.getByRole('link', { name: 'Finales' }).click();
+  await page.getByRole('link', { name: /^Finales/ }).click();
   await expect(button(page, 'Iniciar simulación')).toBeDisabled();
   await expect(page.getByText('Hay una rutina en curso. Terminala para empezar una final.')).toBeVisible();
   await page.getByRole('link', { name: 'Mi música' }).click();
@@ -426,15 +432,16 @@ test('saltar, volver al comienzo, terminar antes y no mezclarse con una final su
   await button(page, 'Terminar entrenamiento').click();
   await dialog(page).getByRole('button', { name: 'Terminar entrenamiento' }).click();
   await expect(heading(page)).toHaveText('Entrenamiento terminado');
-  await expect(page.getByText('Duró menos de un minuto: no se guarda en el historial.')).toBeVisible();
+  await expect(page.getByText('Quedó guardado en Estadísticas.')).toBeVisible();
   await button(page, 'Listo').click();
   await expect.poll(() => tempParts(page)).toBe(0);
 
   // Al revés: con una final en curso, la rutina espera.
-  await page.getByRole('link', { name: 'Finales' }).click();
+  await page.getByRole('link', { name: 'Entrenar' }).click();
+  await page.getByRole('link', { name: /^Finales/ }).click();
   await button(page, 'Iniciar simulación').click();
   await expect(page.getByTestId('remaining')).toBeVisible({ timeout: 20_000 });
-  await page.getByRole('link', { name: 'Entrenar' }).click();
+  await openTraining(page);
   await page.getByRole('link', { name: /Seguir con la rutina/ }).click();
   await expect(button(page, 'Comenzar')).toBeDisabled();
   await expect(page.getByText('Hay una final en curso. Terminala para empezar la rutina.')).toBeVisible();
@@ -456,7 +463,7 @@ test('las pantallas de rutina entran en 320 px, en los tres idiomas', async ({ p
     await page.goto('/settings');
     await page.locator('select').filter({ has: page.locator('option[value="ru"]') }).selectOption(language);
     await expect(page.locator('html')).toHaveAttribute('lang', language);
-    for (const path of ['/training', '/training/setup', '/training/routine', '/training/history']) {
+    for (const path of ['/training', '/training/full', '/training/setup', '/training/routine', '/training/stats']) {
       await page.goto(path);
       await expect(heading(page)).toBeVisible();
       expect.soft(await overflow(page), `${language} ${path}`).toBeLessThanOrEqual(0);

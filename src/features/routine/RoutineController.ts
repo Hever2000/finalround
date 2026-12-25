@@ -8,6 +8,7 @@ import {
   type RenderRequest,
   type RenderedSimulation,
 } from '@/core/render';
+import type { PracticeRecorder, RecordingSummary } from '@/core/practice';
 import { awakeSwitch } from '@/core/wakeLock';
 import { routineProblems, type RoutinePlan } from '@/domain/routine';
 import {
@@ -21,8 +22,8 @@ import {
 } from '@/domain/routineRun';
 import { FADE_SEC, type Random } from '@/domain/simulation';
 import { SILENCE } from '@/domain/restSound';
+import { finalContent, songContent, type SoundContent } from '@/domain/soundContent';
 import type { Track } from '@/domain/track';
-import { MIN_WORKOUT_SEC, WorkoutMeter, type Workout } from '@/domain/workout';
 
 export type RoutineFailure = RenderFailure | { kind: 'playback' };
 
@@ -45,10 +46,8 @@ export interface RoutineState {
   skipped: RunItem | null;
   /** Al terminar: todo lo que no se pudo reproducir. */
   unplayed: readonly RunItem[];
-  /** El entrenamiento del historial que todavía se está escribiendo. */
-  recordingId: string | null;
-  /** Resumen al terminar. Con menos de `MIN_WORKOUT_SEC` no queda en el historial. */
-  workout: Workout | null;
+  /** Resumen al terminar. */
+  workout: RecordingSummary | null;
   /** El entrenamiento terminó, pero no se pudo guardar. */
   saveFailed: boolean;
   failure: RoutineFailure | null;
@@ -62,12 +61,10 @@ export interface RoutineDeps {
     onProgress: (progress: RenderProgress) => void,
   ): Promise<RenderedSimulation>;
   getBlob(trackId: string): Promise<Blob | null>;
-  saveWorkout(workout: Workout): Promise<void>;
+  recorder: Pick<PracticeRecorder, 'startRoutine' | 'routineSec' | 'finishRoutine'>;
   /** Textos de la pantalla bloqueada. */
   describe(position: RoutinePosition, item: RunItem, name: string | null): NowPlaying;
   keepScreenAwake(): () => void;
-  createId(): string;
-  now(): number;
   random: Random;
 }
 
@@ -83,14 +80,10 @@ const INITIAL: RoutineState = {
   restSoundFailed: false,
   skipped: null,
   unplayed: [],
-  recordingId: null,
   workout: null,
   saveFailed: false,
   failure: null,
 };
-
-/** Cada cuánto se guarda lo entrenado mientras suena. */
-const SAVE_EVERY_SEC = 15;
 
 export const isRoutineActive = ({ phase }: RoutineState): boolean =>
   phase === 'preparing' || phase === 'ready' || phase === 'running';
@@ -114,9 +107,6 @@ export class RoutineController {
   private renders: RenderedSimulation[] = [];
   private blobs: Blob[] = [];
   private readonly sources = new Map<number, AudioSource>();
-  private meter: WorkoutMeter | null = null;
-  private workout: Pick<Workout, 'id' | 'startedAt'> | null = null;
-  private savedSec = 0;
   private skippedBlocks = false;
   /** Elementos que no se pudieron abrir. */
   private readonly failed = new Set<number>();
@@ -139,7 +129,6 @@ export class RoutineController {
     const run = planRun(plan, tracks, this.deps.random);
     this.skippedBlocks = false;
     this.failed.clear();
-    this.savedSec = 0;
     this.announced = '';
     this.session = this.deps.engine.acquire('routine', {
       onChange: (snapshot) => this.handleChange(snapshot),
@@ -199,15 +188,6 @@ export class RoutineController {
 
   dismissSkipped(): void {
     this.store.setState({ skipped: null });
-  }
-
-  /** Deja en el historial lo entrenado hasta ahora. */
-  save(): void {
-    const workout = this.summary(false);
-    if (!workout || !isRoutineActive(this.state) || workout.totalSec < MIN_WORKOUT_SEC) return;
-    this.savedSec = workout.totalSec;
-    // Si falla, se reintenta con el próximo guardado; al terminar, se avisa.
-    void this.deps.saveWorkout(workout).catch(() => undefined);
   }
 
   private async prepare(run: RoutineRun): Promise<void> {
@@ -270,29 +250,33 @@ export class RoutineController {
   }
 
   private begin(run: RoutineRun): void {
-    this.meter = new WorkoutMeter(this.deps.now);
-    this.workout = { id: this.deps.createId(), startedAt: this.deps.now() };
-    this.store.setState({ phase: 'running', run, progress: 1, recordingId: this.workout.id });
+    this.deps.recorder.startRoutine(this.state.name);
+    this.store.setState({ phase: 'running', run, progress: 1 });
     this.playItem(0, true);
   }
 
   private playItem(index: number, autoplay: boolean): void {
     const source = this.sourceOf(index);
-    this.meter?.restart();
     this.store.setState({ itemIndex: index, currentTime: 0 });
     this.announce();
     this.session?.load(source, { autoplay });
     this.keepSources(index);
-    this.save();
   }
 
   private sourceOf(index: number): AudioSource {
     let source = this.sources.get(index);
     if (!source) {
-      source = this.deps.engine.createSource(this.blobs[index]!);
+      source = this.deps.engine.createSource(this.blobs[index]!, this.contentOf(this.state.run.items[index]!));
       this.sources.set(index, source);
     }
     return source;
+  }
+
+  /** El calentamiento cuenta como práctica, pero no de un baile. */
+  private contentOf(item: RunItem): SoundContent | null {
+    if (item.kind === 'final') return item.timeline && finalContent(item.plan.songs, item.timeline);
+    const inWarmup = this.state.run.blocks[item.block]?.kind === 'warmup';
+    return songContent(inWarmup ? { ...item.song, danceId: null } : item.song, item.seconds);
   }
 
   /** Deja listos el que sigue y el comienzo del próximo bloque; suelta los demás. */
@@ -308,11 +292,9 @@ export class RoutineController {
   }
 
   private handleChange(snapshot: PlaybackSnapshot): void {
-    const { phase, playing: wasPlaying } = this.state;
+    const { phase } = this.state;
     if (phase !== 'running' && phase !== 'ready') return;
     const playing = snapshot.status === 'playing' || snapshot.status === 'loading';
-    // Sin duración, el archivo recién se está abriendo: la posición todavía no vale.
-    if (snapshot.duration > 0) this.measure(snapshot.currentTime, wasPlaying);
     this.store.setState({
       currentTime: snapshot.currentTime,
       playing,
@@ -320,27 +302,14 @@ export class RoutineController {
     });
     this.setAwake(playing);
     this.announce();
-    const pausedNow = wasPlaying && !playing;
-    if (pausedNow || (this.meter?.totalSec ?? 0) - this.savedSec >= SAVE_EVERY_SEC) this.save();
-  }
-
-  private measure(position: number, sounding: boolean): void {
-    const item = this.currentItem();
-    if (item) this.meter?.advance(item, this.inWarmup(item), position, sounding);
   }
 
   private currentItem(): RunItem | undefined {
     return this.state.run.items[this.state.itemIndex];
   }
 
-  private inWarmup(item: RunItem): boolean {
-    return this.state.run.blocks[item.block]?.kind === 'warmup';
-  }
-
   /** Dentro del evento `ended`: nada de lo que sigue puede esperar. */
   private handleEnded(): void {
-    const item = this.currentItem();
-    if (item) this.meter?.end(item, this.inWarmup(item));
     this.failed.delete(this.state.itemIndex);
     this.playNext(true);
   }
@@ -367,13 +336,13 @@ export class RoutineController {
     const { itemIndex, currentTime, playing } = this.state;
     if (failure === 'blocked') {
       // En medio de la rutina alcanza con el botón de reproducir.
-      if (itemIndex === 0 && currentTime === 0 && this.meter?.totalSec === 0) this.store.setState({ phase: 'ready', playing: false });
+      if (itemIndex === 0 && currentTime === 0 && this.deps.recorder.routineSec === 0) this.store.setState({ phase: 'ready', playing: false });
       return;
     }
     this.failed.add(itemIndex);
     this.store.setState({ skipped: this.currentItem() ?? null });
     const last = itemIndex + 1 >= this.state.run.items.length;
-    if (last && this.meter?.totalSec === 0) this.fail({ kind: 'playback' });
+    if (last && this.deps.recorder.routineSec === 0) this.fail({ kind: 'playback' });
     // Si estaba en pausa, sigue en pausa.
     else this.playNext(playing);
   }
@@ -385,18 +354,15 @@ export class RoutineController {
     return !this.skippedBlocks && played.size === blocks.length;
   }
 
-  private summary(completed: boolean): Workout | null {
-    if (!this.meter || !this.workout) return null;
-    return { ...this.workout, ...this.meter.summary(), routineName: this.state.name, completed };
-  }
-
   private complete(): void {
-    const workout = this.summary(this.playedAll);
+    // En pausa ya no se cuenta nada más: el resumen es el definitivo.
+    this.session?.pause();
+    const recording = this.deps.recorder.finishRoutine(this.playedAll);
     const { name, run } = this.state;
     const unplayed = run.items.filter((_, index) => this.failed.has(index));
+    const workout = recording?.summary ?? null;
     this.close({ ...INITIAL, phase: 'finished', name, run, unplayed, workout });
-    if (!workout || workout.totalSec < MIN_WORKOUT_SEC) return;
-    void this.deps.saveWorkout(workout).catch(() => {
+    recording?.saved.catch(() => {
       if (this.state.workout === workout) this.store.setState({ saveFailed: true });
     });
   }
@@ -418,7 +384,7 @@ export class RoutineController {
     this.blobs = [];
     this.renders.forEach(discardQuietly);
     this.renders = [];
-    this.meter = null;
-    this.workout = null;
+    // Solo queda abierto si falló a mitad de camino: lo que sonó se conserva.
+    void this.deps.recorder.finishRoutine(false)?.saved.catch(() => undefined);
   }
 }

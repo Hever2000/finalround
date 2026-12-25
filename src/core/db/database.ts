@@ -6,7 +6,7 @@ import type { RoutineDraft, SavedRoutine } from '@/domain/routine';
 import type { Settings } from '@/domain/settings';
 import { upgradeDraft, upgradeSetup, type SavedSimulation, type SimulationDrafts } from '@/domain/simulation';
 import type { Track } from '@/domain/track';
-import type { Workout } from '@/domain/workout';
+import { upgradeWorkout, type LegacyWorkout, type Workout } from '@/domain/workout';
 
 export interface AudioFileRow {
   trackId: string;
@@ -87,6 +87,12 @@ export class FinalRoundDatabase extends Dexie {
     });
     // Solo suma: rutinas guardadas e historial de entrenamientos.
     this.version(5).stores({ routines: 'id, createdAt', workouts: 'id, startedAt' });
+    // Misma tabla, que ahora registra todo lo que suena: a lo anterior le suma el día y de dónde salió.
+    this.version(6).upgrade((transaction) =>
+      transaction.table<LegacyWorkout>('workouts').toCollection().modify((workout, ref) => {
+        ref.value = upgradeWorkout(workout);
+      }),
+    );
   }
 }
 

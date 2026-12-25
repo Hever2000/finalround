@@ -150,6 +150,10 @@
     cursor: pointer;
     touch-action: none;
   }
+  /* Para el dedo, donde el control es lo principal. */
+  .range-large {
+    --thumb: 26px;
+  }
   .range::-webkit-slider-runnable-track {
     height: 4px;
     border-radius: 2px;
@@ -162,15 +166,15 @@
   }
   .range::-webkit-slider-thumb {
     appearance: none;
-    width: 16px;
-    height: 16px;
-    margin-top: -6px;
+    width: var(--thumb, 16px);
+    height: var(--thumb, 16px);
+    margin-top: calc((4px - var(--thumb, 16px)) / 2);
     border-radius: 50%;
     background: var(--text);
   }
   .range::-moz-range-thumb {
-    width: 16px;
-    height: 16px;
+    width: var(--thumb, 16px);
+    height: var(--thumb, 16px);
     border: 0;
     border-radius: 50%;
     background: var(--text);

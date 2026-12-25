@@ -20,6 +20,7 @@ import {
   type QueueItem,
   type QueueState,
 } from '@/domain/queue';
+import { songContent } from '@/domain/soundContent';
 import type { Track } from '@/domain/track';
 
 export const MIN_RATE = 0.5;
@@ -242,6 +243,8 @@ export class PlayerController {
       }
       const previousUrl = loaded.coverUrl;
       loaded.track = track;
+      // Si le cambiaron el baile mientras suena, desde acá cuenta para el nuevo.
+      loaded.source.content = contentOf(track);
       loaded.coverUrl = coverUrl;
       if (isCurrent) this.publish(loaded);
       if (previousUrl) URL.revokeObjectURL(previousUrl);
@@ -404,7 +407,7 @@ export class PlayerController {
   private async fetch(trackId: string): Promise<LoadedTrack | { title: string }> {
     try {
       const [track, blob] = await Promise.all([this.deps.getTrack(trackId), this.deps.getBlob(trackId)]);
-      if (track && blob) return { trackId, track, source: this.deps.engine.createSource(blob), coverUrl: await this.openCover(trackId) };
+      if (track && blob) return { trackId, track, source: this.deps.engine.createSource(blob, contentOf(track)), coverUrl: await this.openCover(trackId) };
       return { title: track?.title ?? '' };
     } catch {
       return { title: '' };
@@ -509,3 +512,5 @@ function discard(loaded: LoadedTrack | null): void {
 function toItem(trackId: string): QueueItem {
   return { id: createId(), trackId };
 }
+
+const contentOf = ({ id, title, danceId, durationSec }: Track) => songContent({ trackId: id, title, danceId }, durationSec);

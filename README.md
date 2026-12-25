@@ -25,11 +25,17 @@ Al iniciar, la app prepara un único audio con toda la final. Por eso hay una es
 
 ## Rutinas de entrenamiento
 
-En **Entrenar → Crear rutina** elegís cuánto tiempo tenés (desde 15 minutos, de a 15), los ritmos, hasta tres finales y un calentamiento opcional. La app descuenta las finales y el calentamiento, y reparte el resto por igual entre los ritmos. Antes de empezar podés cambiar los tiempos, ordenar las actividades y guardar la rutina.
+En **Entrenar → Entrenamiento completo → Crear rutina** elegís cuánto tiempo tenés (desde 15 minutos, de a 15), los ritmos, hasta tres finales y un calentamiento opcional. La app descuenta las finales y el calentamiento, y reparte el resto por igual entre los ritmos. Si a uno le das más tiempo, los demás ceden: el total, las finales y el calentamiento no cambian. Antes de empezar también podés ordenar las actividades y guardar la rutina.
 
 La música pasa sola de una actividad a la otra. Las canciones de cada ritmo se eligen al azar de tu biblioteca y se repiten solo si no alcanzan. Las finales usan la configuración de **Finales**: la rutina guarda su propia copia.
 
-Al terminar, el entrenamiento queda en **Entrenar → Historial**, con el tiempo de cada baile. Se guarda aunque termines antes, si sonó al menos un minuto.
+Al terminar, el entrenamiento queda en las estadísticas, aunque termines antes.
+
+## Estadísticas
+
+En **Entrenar → Estadísticas** hay un calendario con los días en que sonó música, desde Música, una final o un entrenamiento completo. Al elegir un día se ve el tiempo total, el de cada baile, las finales y los entrenamientos completos. Debajo, el total de siempre: canciones más reproducidas, bailes más practicados y cuánto fue de Latin y de Standard.
+
+Se cuenta solo lo que sonó: ni las pausas, ni lo que se adelanta, ni los descansos de una final. Todo queda en el dispositivo.
 
 ## Analizador de BPM
 

@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router';
 import { formatTime } from '@/domain/format';
-import { MIN_WORKOUT_SEC } from '@/domain/workout';
 import { useLibrary } from '@/features/library';
 import { Button } from '@/ui/Button';
 import { AlertIcon } from '@/ui/icons';
@@ -56,7 +55,7 @@ function FinishedView({ onLeave }: { onLeave: () => void }) {
   const itemName = useItemName(run);
   if (!workout) return null;
   const titles = [...new Set(unplayed.map(itemName))];
-  const kept = workout.totalSec >= MIN_WORKOUT_SEC;
+  const kept = workout.totalSec > 0;
   return (
     <div className="max-w-md">
       <PageHeader title={t(workout.completed ? 'routine.completed' : 'routine.ended')} meta={workout.routineName} />

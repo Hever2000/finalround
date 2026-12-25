@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 const TOP = 59;
 const BOTTOM = 34;
-const PAGES = ['/', '/library', '/library/all', '/library/favorites', '/library/unclassified', '/library/dance/samba', '/training', '/training/setup', '/training/history', '/simulator', '/bpm', '/settings', '/player'];
+const PAGES = ['/', '/library', '/library/all', '/library/favorites', '/library/unclassified', '/library/dance/samba', '/training', '/training/setup', '/training/full', '/training/stats', '/simulator', '/bpm', '/settings', '/player'];
 
 /**
  * El corrimiento es de iOS y Chromium no lo reproduce: con la app instalada, si la
