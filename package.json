@@ -16,6 +16,7 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "images": "node scripts/crop-images.mjs",
+    "icons": "node scripts/generate-icons.mjs",
     "logos": "node scripts/generate-logos.mjs",
     "fixtures": "node scripts/generate-fixtures.mjs",
     "licenses": "node scripts/generate-licenses.mjs"

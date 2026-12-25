@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-const LOGO = '/icons/dancers-192.png';
+const LOGO = '/icons/dancer-192.png';
 
 /** Decorativa: el nombre va al lado o en el botón. Sin foto, o si no se puede abrir, muestra el logo. */
 export function ProfileAvatar({ url, className = '' }: { url: string | null; className?: string }) {

@@ -125,7 +125,8 @@ La velocidad pertenece al elemento, no a la sesión: quien recupera el elemento 
 
 ## Logos y tapas
 
-- `scripts/crop-images.mjs` (`npm run images -- <carpeta>`) recorta el icono de la app y las imágenes de nueve bailes. Los originales no están en el repo. Solo recorta y achica. Si cambia el icono, cambiar los nombres de archivo: teléfonos y navegadores lo guardan por dirección.
+- `scripts/crop-images.mjs` (`npm run images -- <carpeta>`) recorta las imágenes de nueve bailes. Los originales no están en el repo. Solo recorta y achica.
+- `scripts/generate-icons.mjs` (`npm run icons`) dibuja el icono de la app: el dibujo y sus colores están ahí. Si cambia, cambiar los nombres de archivo: teléfonos y navegadores lo guardan por dirección.
 - `scripts/generate-logos.mjs` (`npm run logos`) dibuja los dos que no son foto ni bandera: Cha-Cha-Cha y la canción sin baile. SVG para la app, PNG para los controles del sistema, que no aceptan SVG de forma confiable.
 - `domain/logos` sabe qué archivo y qué tipo le toca a cada baile. Las esquinas las redondea `.artwork`.
 

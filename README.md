@@ -73,7 +73,7 @@ npm run preview
 | `npm test` | Pruebas unitarias y de integración |
 | `npm run e2e` | Playwright con Chrome sobre `dist/`. Corré `npm run build` antes |
 
-`npm run images -- <carpeta>` recorta el icono de la app y las imágenes de los bailes a partir de los originales, que no están en el repo. `npm run logos` y `npm run fixtures` regeneran los dos logos dibujados y el MP3 de prueba. `npm run licenses` actualiza `public/third-party-licenses.txt`: corrélo al cambiar una dependencia.
+`npm run images -- <carpeta>` recorta las imágenes de los bailes a partir de los originales, que no están en el repo. `npm run icons` dibuja el icono de la app. `npm run logos` y `npm run fixtures` regeneran los dos logos dibujados y el MP3 de prueba. `npm run licenses` actualiza `public/third-party-licenses.txt`: corrélo al cambiar una dependencia.
 
 ## Despliegue en Cloudflare Pages
 
