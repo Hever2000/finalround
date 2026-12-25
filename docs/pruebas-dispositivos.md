@@ -156,3 +156,6 @@ App instalada. Anotar el tiempo de **Estadísticas** antes y después, y compara
 | 7.5 | Abrir después de más de 7 días sin uso | La biblioteca sigue. En Safari sin instalar puede faltar | | | | |
 | 7.5b | Actualizar la app con una biblioteca ya cargada | Siguen todas las canciones, y las tapas aparecen de a poco | | | | |
 | 7.6 | Desinstalar y volver a instalar | Anotar si la biblioteca desapareció | — | | — | |
+| 7.7 | Ajustes → Crear copia → Guardar archivo, con unos 50 temas. En iPhone, elegir «Guardar en Archivos» | El archivo queda guardado y pesa como la música. Anotar cuánto tarda | | | | |
+| 7.8 | Con el archivo ya guardado fuera del teléfono, desinstalar, volver a instalar y restaurar la copia | Vuelven canciones, playlists, rutinas, estadísticas, perfil y ajustes. Las canciones suenan | | | | |
+| 7.9 | Repetir 7.7 con la biblioteca más grande que haya | No se cierra la app. Anotar el tamaño | | | | |

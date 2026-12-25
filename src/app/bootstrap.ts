@@ -1,3 +1,4 @@
+import { onBackupRestored } from '@/core/backup';
 import { scanCovers } from '@/core/covers';
 import { onCoversChanged, onTracksAdded, onTracksDeleted, onTracksEdited } from '@/core/db';
 import { initI18n } from '@/core/i18n';
@@ -6,7 +7,7 @@ import { clearAbandonedRenders } from '@/core/render';
 import { listenForInstall, registerServiceWorker } from '@/core/pwa';
 import { player } from '@/features/player';
 import { initProfile } from '@/features/profile';
-import { activeLanguage, initSettings } from '@/features/settings';
+import { activeLanguage, initSettings, reloadSettings } from '@/features/settings';
 
 function save(): void {
   player.save();
@@ -33,6 +34,10 @@ export async function bootstrap(): Promise<boolean> {
   onTracksEdited((ids) => void player.refreshTracks(ids));
   onCoversChanged((ids) => void player.refreshTracks(ids));
   onTracksAdded(scanCovers);
+  onBackupRestored(() => {
+    void reloadSettings().catch(() => undefined);
+    void initProfile();
+  });
   if (storageReady) scanCovers();
   // Al ocultarse, iOS puede cerrar la app sin más avisos.
   document.addEventListener('visibilitychange', () => {

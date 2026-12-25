@@ -1,4 +1,5 @@
 export { db } from './database';
+export * from './backupRepo';
 export * from './collectionsRepo';
 export * from './coversRepo';
 export * from './profileRepo';
