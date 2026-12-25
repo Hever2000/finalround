@@ -1,5 +1,4 @@
-// Recorta las fotos y banderas de los bailes y el icono de la app, usando el Chrome
-// instalado: evita sumar una dependencia nativa de imágenes.
+// Recorta las fotos y banderas de los bailes, usando el Chrome instalado: evita sumar una dependencia nativa de imágenes.
 //
 //   node scripts/crop-images.mjs <carpeta con los originales>
 //
@@ -7,15 +6,12 @@
 // y la app solo necesita el recorte. Sin ellos no se puede volver a generar.
 //
 // Recorta y achica, sin retocar; si el cuadrado se sale de la foto, prolonga el fondo.
-// Si cambia el icono, cambiar también los nombres: los teléfonos y navegadores lo guardan por dirección y podrían seguir
-// mostrando el anterior.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { chromium } from '@playwright/test';
 
 const SIZE = 512;
 const LOGOS = new URL('../public/logos/', import.meta.url);
-const ICONS = new URL('../public/icons/', import.meta.url);
 const MIME = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
 /**
@@ -39,25 +35,11 @@ const CROPS = {
   vienneseWaltz: { source: '6.webp', square: [213, 0, 853] },
 };
 
-const ICON_SOURCE = '8.webp';
-/** La foto entera: de lejos se reconoce la pareja y no las caras. */
-const ICON_SQUARE = [0, 0, 1666];
-/** Más aire todavía: la pareja completa entra en el círculo del 80 % central, lo único que Android asegura mostrar. */
-const MASKABLE_SQUARE = [-285, -185, 2200];
-const ICON_CLEAN = [115, 80, 190, 90];
-/** Con `radius` las esquinas quedan transparentes; iOS y Android recortan la forma. */
-const APP_ICONS = [
-  { name: 'dancers-192.png', size: 192, square: ICON_SQUARE, radius: 0.22 },
-  { name: 'dancers-512.png', size: 512, square: ICON_SQUARE, radius: 0.22 },
-  { name: 'dancers-maskable-512.png', size: 512, square: MASKABLE_SQUARE, clean: ICON_CLEAN },
-  { name: 'dancers-apple-180.png', size: 180, square: ICON_SQUARE },
-];
-
 const folder = process.argv[2];
 if (!folder) throw new Error('Falta la carpeta con las imágenes originales.');
 
 /** Corre en la página. */
-async function draw({ url, frame, clean = [0, 0, 0, 0], square: [x, y, side], size, type, quality, radius = 0 }) {
+async function draw({ url, frame, clean = [0, 0, 0, 0], square: [x, y, side], size, type, quality }) {
   const image = new Image();
   image.src = url;
   await image.decode();
@@ -65,10 +47,6 @@ async function draw({ url, frame, clean = [0, 0, 0, 0], square: [x, y, side], si
   const canvas = new OffscreenCanvas(size, size);
   const context = canvas.getContext('2d');
   context.imageSmoothingQuality = 'high';
-  if (radius) {
-    context.roundRect(0, 0, size, size, size * radius);
-    context.clip();
-  }
   const zoom = size / side;
   // Primero la foto en su lugar; después, cada franja que falta es el espejo de lo que tiene al lado.
   // Los costados van antes que arriba y abajo, que así completan también las esquinas.
@@ -121,7 +99,6 @@ async function save(output, source, options) {
 }
 
 await mkdir(LOGOS, { recursive: true });
-await mkdir(ICONS, { recursive: true });
 for (const [name, { source, frame, clean, square, quality }] of Object.entries(CROPS)) {
   const photo = quality !== undefined;
   await save(new URL(`${name}.${photo ? 'jpg' : 'png'}`, LOGOS), source, {
@@ -132,8 +109,5 @@ for (const [name, { source, frame, clean, square, quality }] of Object.entries(C
     type: photo ? 'image/jpeg' : 'image/png',
     quality,
   });
-}
-for (const { name, ...icon } of APP_ICONS) {
-  await save(new URL(name, ICONS), ICON_SOURCE, { type: 'image/png', ...icon });
 }
 await browser.close();

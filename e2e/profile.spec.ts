@@ -14,7 +14,7 @@ test.afterEach(() => {
   expect(problems).toEqual([]);
 });
 
-const LOGO = '/icons/dancers-192.png';
+const LOGO = '/icons/dancer-192.png';
 const PAGES = ['/', '/library', '/library/all', '/library/dance/samba', '/training', '/training/setup', '/training/full', '/training/stats', '/simulator', '/bpm', '/settings'];
 
 const icon = (page: Page) => page.getByRole('main').getByRole('button', { name: 'Abrir perfil' });
