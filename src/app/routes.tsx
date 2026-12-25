@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router';
+import { Navigate, createBrowserRouter } from 'react-router';
 import { loadBpmPage } from '@/features/bpm';
 import { HomePage } from '@/features/home';
 import { AllTracksPage, CollectionPage, DancePage, FavoritesPage, LibraryPage, UnclassifiedPage } from '@/features/library';
@@ -6,6 +6,7 @@ import { PlayerPage } from '@/features/player';
 import { routineRoutes } from '@/features/routine';
 import { SettingsPage } from '@/features/settings';
 import { loadSimulatorPage } from '@/features/simulator';
+import { loadStatsPage } from '@/features/stats';
 import { AppShell } from './AppShell';
 import { ErrorScreen, NotFoundPage } from './ErrorScreen';
 
@@ -26,6 +27,9 @@ export const router = createBrowserRouter([
       { path: '/library/collection/:collectionId', element: <CollectionPage /> },
       { path: '/player', element: <PlayerPage /> },
       ...routineRoutes,
+      { path: '/training/stats', lazy: loadStatsPage },
+      // La dirección de la 0.3.0.
+      { path: '/training/history', element: <Navigate to="/training/stats" replace /> },
       { path: '/simulator', lazy: loadSimulatorPage },
       { path: '/bpm', lazy: loadBpmPage },
       { path: '/settings', element: <SettingsPage /> },

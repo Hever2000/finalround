@@ -91,9 +91,21 @@ App instalada. Rutina de 30 minutos: calentamiento de 5, dos ritmos con varias c
 | 4a.5 | Pausar 2 minutos bloqueado y seguir | Retoma en el mismo punto | | | | |
 | 4a.6 | Siguiente desde la pantalla bloqueada | Pasa a la próxima actividad. Anotar si no responde | | | | |
 | 4a.7 | Desbloquear a mitad de un ritmo | Actividad, canción y tiempo restante correctos | | | | |
-| 4a.8 | Dejarla terminar bloqueada | Al abrir: Rutina completa. El historial tiene los tiempos reales | | | | |
-| 4a.9 | Cerrar la app a los 5 minutos de una rutina y abrirla | No retoma, pero el historial tiene lo entrenado | | | | |
+| 4a.8 | Dejarla terminar bloqueada | Al abrir: Rutina completa. Las estadísticas tienen los tiempos reales | | | | |
+| 4a.9 | Cerrar la app a los 5 minutos de una rutina y abrirla | No retoma, pero las estadísticas tienen lo entrenado | | | | |
 | 4a.10 | Rutina de 60 minutos con tres finales | No se cierra ni se recarga al preparar. Anotar cuánto tarda | | | | |
+
+## 4a bis. Tiempo de práctica
+
+App instalada. Anotar el tiempo de **Estadísticas** antes y después, y comparar con un cronómetro.
+
+| # | Pasos | Esperado | A | B | C | D |
+|---|---|---|---|---|---|---|
+| 4a.11 | En Música, reproducir 10 minutos bloqueado, sin tocar nada, y abrir la app | Suma 10 minutos, con un minuto de margen como mucho. **Es la prueba más importante** | | | | |
+| 4a.12 | Igual, pero pausar desde la pantalla bloqueada a los 5 minutos y esperar otros 5 | Suma 5 minutos | | | | |
+| 4a.13 | Recibir una llamada en medio de una canción y retomar | La llamada no suma | | | | |
+| 4a.14 | Reproducir 5 minutos bloqueado y cerrar la app sin mirarla | Anotar cuánto falta | | | | |
+| 4a.15 | Mover con el dedo el tiempo de un ritmo hasta el tope y volver | Los demás ceden y vuelven a quedar como estaban. La página no se mueve | | | | |
 
 ## 4b. Animaciones
 

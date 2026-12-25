@@ -33,7 +33,7 @@ export interface RoutinePlan {
   totalSec: number;
   /** En el orden en que suenan. */
   blocks: RoutineBlock[];
-  /** Hay tiempos puestos a mano: ya no se reparte solo. */
+  /** Hay tiempos ajustados a mano: al cambiar lo disponible se conservan las proporciones. */
   customTimes: boolean;
 }
 
@@ -53,7 +53,8 @@ export interface RoutineDraft {
 
 export const TOTAL_STEP_SEC = 15 * 60;
 export const TOTAL_LIMITS: Limits = { min: TOTAL_STEP_SEC, max: 4 * 3600 };
-export const DANCE_LIMITS: Limits = { min: 60, max: TOTAL_LIMITS.max };
+/** Lo mínimo que puede durar un ritmo. */
+export const MIN_DANCE_SEC = 60;
 export const WARMUP_LIMITS: Limits = { min: 60, max: 3600 };
 export const DEFAULT_WARMUP_SEC = 5 * 60;
 export const MAX_FINALS = 3;
@@ -84,33 +85,55 @@ export function routineBalance({ totalSec, blocks }: RoutinePlan, tracks: readon
   return { usedSec, spareSec: totalSec - usedSec };
 }
 
-/**
- * Reparte por igual lo que dejan las finales y el calentamiento. Nunca baja del
- * mínimo por ritmo: si no entra, el exceso queda a la vista en vez de achicarse.
- */
-function distribute(plan: RoutinePlan, tracks: readonly Track[]): RoutinePlan {
-  const dances = plan.blocks.filter((block) => block.kind === 'dance');
-  if (dances.length === 0) return plan;
-  const others = plan.blocks.filter((block) => block.kind !== 'dance');
-  const free = routineBalance({ ...plan, blocks: others }, tracks).spareSec;
-  const share = Math.max(DANCE_LIMITS.min, Math.floor(free / dances.length));
-  // Los segundos que no se pueden repartir van a los primeros.
-  const extra = Math.max(0, free - share * dances.length);
-  let dance = 0;
-  const blocks = plan.blocks.map((block) => {
-    if (block.kind !== 'dance') return block;
-    dance += 1;
-    return { ...block, durationSec: share + (dance <= extra ? 1 : 0) };
-  });
-  return { ...plan, blocks };
+const isDance = (block: RoutineBlock): block is DanceBlock => block.kind === 'dance';
+
+/** Lo que dejan las finales y el calentamiento: es lo que se reparten los ritmos. */
+function danceTime(plan: RoutinePlan, tracks: readonly Track[]): number {
+  return routineBalance({ ...plan, blocks: plan.blocks.filter((block) => !isDance(block)) }, tracks).spareSec;
 }
 
-/** Después de cambiar la configuración: lo puesto a mano no se toca. */
+/**
+ * Divide `total` en proporción a `weights`, en segundos enteros y sin perder
+ * ninguno. Nadie baja del mínimo: si no entra, el exceso queda a la vista.
+ */
+function share(total: number, weights: readonly number[]): number[] {
+  if (total <= weights.length * MIN_DANCE_SEC) return weights.map(() => MIN_DANCE_SEC);
+  // Ya suma lo justo: recalcular solo agregaría redondeos.
+  if (weights.every((weight) => weight >= MIN_DANCE_SEC) && weights.reduce((sum, weight) => sum + weight, 0) === total) return [...weights];
+  const atMinimum = new Set<number>();
+  for (;;) {
+    const free = total - atMinimum.size * MIN_DANCE_SEC;
+    const weightSum = weights.reduce((sum, weight, index) => (atMinimum.has(index) ? sum : sum + weight), 0);
+    const exact = weights.map((weight, index) => (atMinimum.has(index) ? MIN_DANCE_SEC : (free * weight) / weightSum));
+    const short = exact.flatMap((seconds, index) => (seconds < MIN_DANCE_SEC ? [index] : []));
+    if (short.length > 0) {
+      short.forEach((index) => atMinimum.add(index));
+      continue;
+    }
+    // El margen evita que 299,9999 se convierta en 299.
+    const whole = exact.map((seconds) => Math.floor(seconds + 1e-6));
+    // Los segundos que no se pueden repartir van a los primeros.
+    let extra = total - whole.reduce((sum, seconds) => sum + seconds, 0);
+    return whole.map((seconds, index) => (extra > 0 && !atMinimum.has(index) ? (extra--, seconds + 1) : seconds));
+  }
+}
+
+/** Pone a cada ritmo su duración, en el orden en que suenan. Lo demás no se toca. */
+function withDanceTimes(plan: RoutinePlan, seconds: readonly number[]): RoutinePlan {
+  let next = 0;
+  return { ...plan, blocks: plan.blocks.map((block) => (isDance(block) ? { ...block, durationSec: seconds[next++]! } : block)) };
+}
+
+/**
+ * Después de cambiar la configuración: los ritmos ocupan siempre todo el tiempo
+ * que les queda, por igual o en las proporciones elegidas a mano.
+ */
 function settle(plan: RoutinePlan, tracks: readonly Track[]): RoutinePlan {
-  // Sin ritmos no queda ningún tiempo puesto a mano que respetar.
-  const customTimes = plan.customTimes && plan.blocks.some((block) => block.kind === 'dance');
-  const next = { ...plan, customTimes };
-  return customTimes ? next : distribute(next, tracks);
+  const dances = plan.blocks.filter(isDance);
+  // Sin ritmos no queda ninguna proporción que respetar.
+  if (dances.length === 0) return { ...plan, customTimes: false };
+  const weights = dances.map(({ durationSec }) => (plan.customTimes ? durationSec : 1));
+  return withDanceTimes(plan, share(danceTime(plan, tracks), weights));
 }
 
 /** Vuelve a los tiempos calculados. */
@@ -123,10 +146,11 @@ export function setTotal(plan: RoutinePlan, seconds: number, tracks: readonly Tr
   return settle({ ...plan, totalSec }, tracks);
 }
 
-/** Agrega el ritmo después de los que ya están, o lo quita. */
+/** Agrega el ritmo después de los que ya están, con una parte igual al promedio, o lo quita. */
 export function toggleDance(plan: RoutinePlan, danceId: DanceId, tracks: readonly Track[]): RoutinePlan {
   if (plan.blocks.some((block) => block.id === danceId)) return removeBlock(plan, danceId, tracks);
-  const durationSec = Math.max(DANCE_LIMITS.min, routineBalance(plan, tracks).spareSec);
+  const dances = plan.blocks.filter(isDance);
+  const durationSec = dances.reduce((sum, block) => sum + block.durationSec, 0) / Math.max(1, dances.length) || MIN_DANCE_SEC;
   const last = plan.blocks.findLastIndex((block) => block.kind === 'dance');
   const at = last === -1 ? plan.blocks.findIndex((block) => block.kind === 'warmup') + 1 : last + 1;
   const blocks = plan.blocks.toSpliced(at, 0, { id: danceId, kind: 'dance', danceId, durationSec });
@@ -177,10 +201,25 @@ export function moveBlock(plan: RoutinePlan, from: number, to: number): RoutineP
   return { ...plan, blocks: moveInArray(plan.blocks, from, to) };
 }
 
-export function setDanceDuration(plan: RoutinePlan, danceId: DanceId, seconds: number): RoutinePlan {
-  const durationSec = clampTo(DANCE_LIMITS, seconds);
-  const blocks = plan.blocks.map((block) => (block.kind === 'dance' && block.danceId === danceId ? { ...block, durationSec } : block));
-  return { ...plan, blocks, customTimes: true };
+/** Hasta dónde puede llegar un ritmo, dejándoles el mínimo a los demás. */
+export function danceLimits(plan: RoutinePlan, tracks: readonly Track[]): Limits {
+  const others = plan.blocks.filter(isDance).length - 1;
+  return { min: MIN_DANCE_SEC, max: Math.max(MIN_DANCE_SEC, danceTime(plan, tracks) - others * MIN_DANCE_SEC) };
+}
+
+/**
+ * Cambia un ritmo y compensa con los demás, en proporción a lo que tenían: la
+ * suma no cambia, y el calentamiento y las finales tampoco. Un ritmo solo ocupa
+ * siempre todo el tiempo.
+ */
+export function setDanceDuration(plan: RoutinePlan, danceId: DanceId, seconds: number, tracks: readonly Track[]): RoutinePlan {
+  const dances = plan.blocks.filter(isDance);
+  const at = dances.findIndex((block) => block.danceId === danceId);
+  if (at === -1 || dances.length < 2 || !Number.isFinite(seconds)) return plan;
+  const chosen = clampTo(danceLimits(plan, tracks), seconds);
+  const others = dances.toSpliced(at, 1).map(({ durationSec }) => durationSec);
+  const times = share(danceTime(plan, tracks) - chosen, others).toSpliced(at, 0, chosen);
+  return { ...withDanceTimes(plan, times), customTimes: true };
 }
 
 /** `to` es la posición que recibe `moveBlock`; `after`, el bloque que queda justo antes. */

@@ -15,7 +15,7 @@ test.afterEach(() => {
 });
 
 const LOGO = '/icons/dancers-192.png';
-const PAGES = ['/', '/library', '/library/all', '/library/dance/samba', '/training', '/training/setup', '/training/history', '/simulator', '/bpm', '/settings'];
+const PAGES = ['/', '/library', '/library/all', '/library/dance/samba', '/training', '/training/setup', '/training/full', '/training/stats', '/simulator', '/bpm', '/settings'];
 
 const icon = (page: Page) => page.getByRole('main').getByRole('button', { name: 'Abrir perfil' });
 const drawer = (page: Page) => page.getByRole('dialog', { name: 'Perfil', exact: true });
@@ -34,7 +34,7 @@ test('la barra inferior tiene Inicio, Música, Entrenar y BPM', async ({ page })
   await expect(nav.getByRole('link')).toHaveText(['Inicio', 'Música', 'Entrenar', 'BPM']);
   await nav.getByRole('link', { name: 'Entrenar' }).click();
   await expect(page).toHaveURL('/training');
-  await page.getByRole('link', { name: 'Finales' }).click();
+  await page.getByRole('link', { name: /^Finales/ }).click();
   await expect(page).toHaveURL('/simulator');
   await expect(nav.locator('[aria-current="page"]')).toHaveText('Entrenar');
   await page.getByRole('link', { name: 'Volver' }).click();

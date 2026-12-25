@@ -4,29 +4,28 @@ import { Link, Navigate, useNavigate } from 'react-router';
 import { overwriteRoutine, saveNewRoutine } from '@/core/db';
 import { formatTime } from '@/domain/format';
 import {
-  DANCE_LIMITS,
   blockSeconds,
   missingSongs,
   moveBlock,
-  setDanceDuration,
   toggleDance,
   type DanceBlock,
   type RoutineBlock,
+  type RoutinePlan,
 } from '@/domain/routine';
 import type { Track } from '@/domain/track';
 import { useSimulationActive } from '@/features/simulator';
 import { Button, buttonClass } from '@/ui/Button';
 import { DanceLogo } from '@/ui/DanceLogo';
-import { DurationField } from '@/ui/DurationField';
 import { NumberIcon, PlayIcon, TrashIcon } from '@/ui/icons';
 import { NameSheet } from '@/ui/NameSheet';
 import { PageHeader } from '@/ui/Page';
 import { Sheet, SheetAction } from '@/ui/Sheet';
 import { SortableList } from '@/ui/SortableList';
 import { showToast } from '@/ui/toast';
+import { DanceTime } from '../components/DanceTimes';
 import { FinalSheet } from '../components/FinalSheet';
 import { ProblemList } from '../components/ProblemList';
-import { SpareTime } from '../components/SpareTime';
+import { ShareEqually, SpareTime } from '../components/SpareTime';
 import { WarmupFields } from '../components/WarmupFields';
 import { linkRoutine, updateRoutine } from '../draftStore';
 import { routine, useRoutineActive } from '../routine';
@@ -44,7 +43,7 @@ export function RoutinePage() {
     <>
       <PageHeader
         title={saved?.name ?? t('routine.new')}
-        backTo="/training"
+        backTo="/training/full"
         meta={unsaved ? t(saved ? 'routine.unsavedChanges' : 'routine.unsaved') : t('routine.minutes', { value: plan.totalSec / 60 })}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -98,7 +97,7 @@ function BlockList({ edited: { plan, tracks } }: { edited: EditedRoutine }) {
       <Link to="/training/setup" viewTransition className={`${buttonClass('secondary')} mt-3 w-full`}>
         {t('routine.changeSetup')}
       </Link>
-      {open?.kind === 'dance' && <DanceSheet block={open} tracks={tracks} onClose={close} />}
+      {open?.kind === 'dance' && <DanceSheet block={open} plan={plan} tracks={tracks} onClose={close} />}
       {open?.kind === 'final' && <FinalSheet block={open} plan={plan} tracks={tracks} onClose={close} />}
       {open?.kind === 'warmup' && (
         <Sheet title={t('routine.warmup')} onClose={close}>
@@ -128,20 +127,21 @@ function BlockDetail({ block, tracks, start }: { block: RoutineBlock; tracks: re
   return `${from} · ${block.name ?? t(`disciplines.${block.setup.discipline}`)}`;
 }
 
-function DanceSheet({ block, tracks, onClose }: { block: DanceBlock; tracks: readonly Track[]; onClose: () => void }) {
+interface DanceSheetProps {
+  block: DanceBlock;
+  plan: RoutinePlan;
+  tracks: readonly Track[];
+  onClose: () => void;
+}
+
+function DanceSheet({ block, plan, tracks, onClose }: DanceSheetProps) {
   const { t } = useTranslation();
-  const { danceId, durationSec } = block;
+  const { danceId } = block;
+  const alone = plan.blocks.filter(({ kind }) => kind === 'dance').length < 2;
   return (
     <Sheet title={t(`dances.${danceId}`)} onClose={onClose}>
-      <DurationField
-        label={t('simulator.duration')}
-        value={durationSec}
-        limits={DANCE_LIMITS}
-        step={60}
-        unitSec={60}
-        onChange={(seconds) => updateRoutine((current) => setDanceDuration(current, danceId, seconds))}
-      />
-      <p className="mt-1 text-sm text-muted">{t('routine.danceTimeHint')}</p>
+      {!alone && <DanceTime block={block} plan={plan} tracks={tracks} />}
+      <p className="mt-1 text-sm text-muted">{t(alone ? 'routine.oneDance' : 'routine.danceTimeHint')}</p>
       <div className="mt-3 border-t border-line pt-2">
         <SheetAction
           danger
@@ -173,6 +173,7 @@ function StartPanel({ edited }: { edited: EditedRoutine }) {
         </span>
       </p>
       <SpareTime routine={edited} />
+      <ShareEqually routine={edited} />
       <Button
         className="mt-3 w-full"
         icon={<PlayIcon />}

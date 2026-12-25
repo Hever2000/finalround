@@ -7,6 +7,7 @@ import { Button, IconButton } from '@/ui/Button';
 import { MinusIcon, PlusIcon } from '@/ui/icons';
 import { PageHeader, SectionTitle } from '@/ui/Page';
 import { DanceGrid } from '../components/DanceGrid';
+import { DanceTimes } from '../components/DanceTimes';
 import { FinalsSection } from '../components/FinalsSection';
 import { ProblemList } from '../components/ProblemList';
 import { SpareTime } from '../components/SpareTime';
@@ -20,11 +21,12 @@ export function SetupPage() {
   if (!routine) return null;
   return (
     <>
-      <PageHeader title={t('routine.setup')} backTo="/training" />
+      <PageHeader title={t('routine.setup')} backTo="/training/full" />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-8">
           <TotalField routine={routine} />
           <DanceGrid routine={routine} />
+          <DanceTimes routine={routine} />
         </div>
         <div className="space-y-8">
           <FinalsSection routine={routine} />

@@ -1,16 +1,17 @@
 import { scanCovers } from '@/core/covers';
 import { onCoversChanged, onTracksAdded, onTracksDeleted, onTracksEdited } from '@/core/db';
 import { initI18n } from '@/core/i18n';
+import { practice } from '@/core/practice';
 import { clearAbandonedRenders } from '@/core/render';
 import { listenForInstall, registerServiceWorker } from '@/core/pwa';
 import { player } from '@/features/player';
 import { initProfile } from '@/features/profile';
-import { routine } from '@/features/routine';
 import { activeLanguage, initSettings } from '@/features/settings';
 
 function save(): void {
   player.save();
-  routine.save();
+  // Lo que no entre ahora queda para el próximo guardado.
+  void practice.save().catch(() => undefined);
 }
 
 /** Conecta los módulos que no se conocen entre sí. `false` si no hay almacenamiento. */

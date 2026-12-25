@@ -26,10 +26,10 @@ Solo de desarrollo: `wasm-media-encoders` crea el MP3 de prueba. Los iconos se g
 ```
 src/
   app/        arranque, rutas, navegación. Conecta los módulos entre sí.
-  features/   home, library, player, simulator, routine, bpm, settings, profile, artwork
+  features/   home, library, player, simulator, routine, stats, bpm, settings, profile, artwork
   ui/         componentes compartidos, sin datos
-  core/       db, audio, bpm, covers, render, import, storage, i18n, pwa. Sin interfaz.
-  domain/     tipos y lógica pura: bailes, cola, simulación, rutinas, tempo, reglamentos
+  core/       db, audio, practice, bpm, covers, render, import, storage, i18n, pwa. Sin interfaz.
+  domain/     tipos y lógica pura: bailes, cola, simulación, rutinas, práctica, tempo, reglamentos
 ```
 
 Reglas, comprobadas en `tests/unit/architecture.test.ts`:
@@ -39,13 +39,13 @@ Reglas, comprobadas en `tests/unit/architecture.test.ts`:
 - Una funcionalidad usa a otra solo por su `index.ts`.
 - `player` y `bpm` no se importan entre sí.
 
-Una sección nueva es una carpeta en `features/`, una ruta en `app/routes.tsx` y una entrada en `app/navigation.ts`. Las secciones son cuatro: Inicio, Música, Entrenar y BPM. El simulador (`/simulator`) pertenece a Entrenar.
+Una sección nueva es una carpeta en `features/`, una ruta en `app/routes.tsx` y una entrada en `app/navigation.ts`. Las secciones son cuatro: Inicio, Música, Entrenar y BPM. Entrenar (`/training`) tiene tres entradas: Entrenamiento completo (`/training/full`), Finales (`/simulator`) y Estadísticas (`/training/stats`). La dirección vieja del historial lleva a Estadísticas.
 
 El icono del perfil va a la izquierda del título en todo `PageHeader`. `ui` no conoce el perfil: `AppShell` se lo pasa por `ui/headerLeading.ts`. El panel lateral (`features/profile`) se abre solo desde ese icono, se cierra al cambiar de pantalla y lleva a Configuración, que no está en la barra. `ui/useModal.ts` es la base común de `Sheet` y `Drawer`.
 
 ## Datos
 
-Base `finalround`, versión 5 (`src/core/db/database.ts`).
+Base `finalround`, versión 6 (`src/core/db/database.ts`).
 
 | Tabla | Contenido |
 |---|---|
@@ -57,7 +57,8 @@ Base `finalround`, versión 5 (`src/core/db/database.ts`).
 | `simulations` | Configuraciones guardadas del simulador: nombre, bailes en orden, canciones y tiempos |
 | `renderParts` | Temporal: tramos de audio de la simulación o la rutina en curso. Se agregó en la versión 2 |
 | `covers` | Tapa del archivo, en 512 y 128 px. Una fila vacía significa "revisado, sin tapa". Se agregó en la versión 3 |
-| `routines`, `workouts` | Rutinas guardadas e historial de entrenamientos. Se agregaron en la versión 5 |
+| `routines` | Rutinas guardadas. Se agregó en la versión 5 |
+| `workouts` | Historial de [práctica](#registro-de-práctica): una fila por sección, por día y por vez que se abre la app; cada entrenamiento completo tiene la suya. Se agregó en la versión 5 |
 
 - Las carpetas de baile no se guardan: se derivan de `danceId`.
 - El simulador elige temas solo por `danceId`. Un tema que está únicamente en una carpeta propia tiene `danceId: null` y queda afuera sin reglas extra.
@@ -65,7 +66,7 @@ Base `finalround`, versión 5 (`src/core/db/database.ts`).
 - "Sin clasificar" muestra los temas sin baile que tampoco están en una colección.
 - Al importar sin elegir baile, `domain/detectDance.ts` lo toma del título y, si no dice nada, del nombre del archivo. Si nombra dos o más, queda `null`. `organizeByTitle` hace lo mismo, solo por título, con lo que está sin clasificar.
 - No hay índices únicos, salvo las claves primarias, por un fallo de WebKit ya documentado. Los duplicados se detectan por huella (tamaño más tres muestras del archivo).
-- Para cambiar el esquema se agrega otra versión; las anteriores no se modifican. La 2 y la 3 solo suman una tabla cada una. `tests/unit/covers.test.ts` y `e2e/artwork.spec.ts` abren una base de la versión 2 y comprueban que todo sigue ahí.
+- Para cambiar el esquema se agrega otra versión; las anteriores no se modifican. La 2 y la 3 solo suman una tabla cada una. `tests/unit/covers.test.ts` y `e2e/artwork.spec.ts` abren una base de la versión 2 y comprueban que todo sigue ahí. La 6 agrega a cada entrenamiento su día y de dónde salió; los anteriores quedan sin canciones, porque ese dato no se guardaba (`tests/unit/routineStorage.test.ts`).
 
 ## Audio
 
@@ -196,20 +197,36 @@ Cinco MP3 estéreo de 3 minutos, bailes de 90 s y descansos de 30 s, en Chrome d
 | `domain/routine.ts` | Bloques (calentamiento, ritmo, final), reparto del tiempo y problemas que impiden empezar |
 | `domain/songPlan.ts` | Canciones que llenan un bloque |
 | `domain/routineRun.ts` | Lista de lo que suena y posición: actividad, restante, siguiente, progreso |
-| `domain/workout.ts` | Cuenta lo que sonó de verdad, para el historial |
 | `features/routine/RoutineController.ts` | Estados, sesión de audio, encadenado y limpieza |
 | `features/routine/draftStore.ts` | La rutina que se está armando, con guardado automático |
 
-- **Reparto:** lo que dejan las finales y el calentamiento se divide por igual, en segundos enteros. Con un tiempo puesto a mano (`customTimes`), nada se vuelve a repartir solo. Si no entra, se informa; nunca se achica.
+- **Reparto:** lo que dejan las finales y el calentamiento se divide por igual, en segundos enteros. Los ritmos siempre ocupan todo ese tiempo: si uno cambia, los demás compensan en proporción a lo que tenían, con un mínimo de un minuto. Con tiempos puestos a mano (`customTimes`), al cambiar el total, una final o el calentamiento se conservan las proporciones. Un arrastre se calcula desde donde empezó, para que ir hasta el tope y volver no pierda el reparto anterior. Si no entra el mínimo de cada ritmo, se informa.
 - **Finales:** cada bloque guarda una copia de la configuración del simulador y usa sus mismas funciones (`setupSeconds`, `planSimulation`, `renderSimulation`). Una final agregada antes de elegir ninguna canción toma la configuración del simulador cuando ahí están todas. Las demás no cambian solas: si después falta una canción, se elige desde la rutina y el resto queda igual.
 - **Qué se graba antes:** solo las finales y las canciones que terminan antes de tiempo, porque en iPhone no se puede bajar el volumen. Las enteras suenan desde su archivo. Una hora entera en un WAV serían unos 635 MB.
 - **Encadenado:** todos los `Blob` se leen al preparar. En `ended`, la fuente siguiente ya está lista y no se consulta la base. También queda lista la primera del bloque próximo, para saltar sin espera.
 - **Tiempos:** salen de `currentTime`; no hay temporizadores.
 - **Una canción que falla** se saltea con un aviso, y al terminar se dice cuál fue. Si no sonó nada de una actividad, la rutina no cuenta como completa. Si falla la preparación, la rutina no empieza.
 - **Sesión:** la rutina tiene la suya (`'routine'`). Con ella activa no empieza una simulación, y al revés. Al terminar, la cola de la biblioteca vuelve en pausa.
-- **Historial:** se guarda desde el primer minuto, al cambiar de canción, al pausar, al ocultarse la app y cada 15 s.
+- **Historial:** `core/practice` mide lo que suena, igual que en el resto de la app. El controlador solo avisa cuándo empieza y si terminó completa.
 
 La preparación de una rutina de 60 minutos (una final de 8:10, un calentamiento y dos ritmos con MP3 de 3:30) tardó 4 s en Chrome de escritorio. En un teléfono no se midió.
+
+## Registro de práctica
+
+| Archivo | Qué hace |
+|---|---|
+| `domain/soundContent.ts` | Qué canción y qué baile hay en cada tramo de un archivo de audio |
+| `domain/playbackMeter.ts` | Cuánto sonó de verdad, qué se reprodujo y qué finales terminaron |
+| `core/practice/PracticeRecorder.ts` | Arma las filas del historial y las guarda. Es el único que escribe `workouts` |
+| `domain/stats.ts`, `domain/calendar.ts` | Totales por día y generales, y los días del mes |
+
+- **Se mide en el motor de audio, no en cada pantalla.** Todo suena por el mismo `<audio>`, así que hay un solo lugar donde contar y nada puede sumarse dos veces. Cada fuente dice qué contiene (`AudioSource.content`); el motor no sabe de rutinas ni de finales.
+- **Tiempo:** lo que avanzó la posición del audio, con lo que pasó en el reloj como tope. Un salto adelanta solo la posición; un corte, solo el reloj: ninguno suma. No hay temporizadores: si el sistema congela la página y la música sigue, al volver avanzaron los dos y se cuenta. Es tiempo real, también con la velocidad cambiada.
+- **Qué suma a cada baile:** su canción, suelta, en una rutina o dentro de una final. El calentamiento y la música sin baile suman solo al total. Los descansos, a nada.
+- **Una reproducción** son 10 segundos oídos, o la mitad en una canción más corta. Pausar y seguir no cuenta otra; repetirla, sí.
+- **Una final** cuenta si llegó al final sin saltear ningún baile. **Un entrenamiento completo**, si terminó sin saltear actividades.
+- **Guardado:** cada 15 s de música, al pausar, al cambiar de sección, al terminar y al ocultarse la app. Siempre se reescribe la misma fila, así que guardar de más no duplica. Si falla, se intenta en el próximo. A la medianoche empieza otra fila.
+- **Las estadísticas se calculan al mostrarlas**, desde el historial. No se guardan totales, que podrían quedar distintos.
 
 ## Analizador de BPM
 

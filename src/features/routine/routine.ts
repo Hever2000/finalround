@@ -1,8 +1,8 @@
 import i18next from 'i18next';
 import { useStore } from 'zustand';
 import { danceArtwork, getAudioEngine } from '@/core/audio';
-import { getAudioBlob, saveWorkout } from '@/core/db';
-import { createId } from '@/core/id';
+import { getAudioBlob } from '@/core/db';
+import { practice } from '@/core/practice';
 import { renderSimulation } from '@/core/render';
 import { keepScreenAwake } from '@/core/wakeLock';
 import { describeFinal } from '@/features/simulator';
@@ -12,10 +12,8 @@ export const routine = new RoutineController({
   engine: getAudioEngine(),
   render: renderSimulation,
   getBlob: getAudioBlob,
-  saveWorkout,
+  recorder: practice,
   keepScreenAwake,
-  createId,
-  now: Date.now,
   random: Math.random,
   describe: ({ segment, song }, item, name) => {
     const album = name ?? i18next.t('routine.title');

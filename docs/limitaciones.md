@@ -21,6 +21,7 @@ Estado de cada afirmación:
 |---|---|---|
 | Encadenar canciones con la pantalla bloqueada falló en varias versiones. Safari lo corrigió en iOS 17.5; para la app instalada no hay confirmación oficial | Investigado, sin probar | Usar iOS actualizado. Para una serie sin cortes, el simulador arma un solo audio y no depende de ese cambio |
 | Una rutina encadena canciones, así que tiene el mismo riesgo: con la pantalla bloqueada, la música podría quedar detenida al terminar una canción. Cada final, por dentro, no lo tiene | Sin probar | Dejar la app a la vista: la pantalla queda encendida mientras suena |
+| El tiempo con la pantalla bloqueada se comprueba con los avisos del audio o al volver a la app. Si el sistema la cierra mientras está congelada, se pierde lo que sonó desde el último guardado: no se estima | Sin probar | Abrir la app al terminar de entrenar, antes de cerrarla |
 | Safari y la app instalada no comparten la biblioteca | Investigado, sin probar | Instalar **antes** de importar |
 | La velocidad se cambia sin cortes, pero solo con la app a la vista. En el primer segundo o dos de cada tema, y en temas de más de 12 minutos, puede oírse un corte breve por cambio | Probado en Chrome de escritorio, sin probar en iPhone | Esperar un momento antes de mover el control. Con temas largos, elegir la velocidad antes de empezar |
 | Si otra app suena mientras se cambia la velocidad, la música podría quedar muda | Investigado, por un reporte de WebKit | Pausar y volver a reproducir |
@@ -49,7 +50,8 @@ Estado de cada afirmación:
 - **Sin conexión:** hace falta abrir la app una vez con Internet y esperar a que termine de guardarse.
 - **Formatos:** solo MP3 y WAV sin protección. No se puede usar música de Spotify, Apple Music ni otros servicios.
 - **Recargar durante una final la cancela.** La configuración sin guardar sí se conserva.
-- **Recargar o cerrar la app durante una rutina la corta** y no se puede retomar. Lo entrenado hasta ese momento queda en el historial, si pasó un minuto; se pueden perder los últimos 15 segundos.
+- **Recargar o cerrar la app durante una rutina la corta** y no se puede retomar. Lo entrenado hasta ese momento queda en las estadísticas; si el cierre fue forzado, se pueden perder los últimos 15 segundos.
+- **Las estadísticas empiezan con la versión 0.4.0.** De antes solo están los entrenamientos completos, sin canciones, y su tiempo incluye los descansos de las finales.
 - **El micrófono se detiene al salir de la app o apagar la pantalla.** Es una decisión: nunca escucha en segundo plano.
 - **El micrófono necesita HTTPS** y un permiso del navegador. Si se bloqueó, la app no puede volver a pedirlo: hay que cambiarlo en los ajustes del sitio.
 

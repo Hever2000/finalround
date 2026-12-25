@@ -2,7 +2,7 @@ import Dexie from 'dexie';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { squareImage } from '@/core/covers/extractCover';
 import {
-  db, deleteRoutine, deleteWorkout, listRoutines, listWorkouts, loadProfile, loadRoutineDraft, loadSettings, overwriteRoutine, renameRoutine,
+  db, deleteRoutine, deleteWorkouts, listRoutines, listWorkouts, loadProfile, loadRoutineDraft, loadSettings, overwriteRoutine, renameRoutine,
   saveNewRoutine, saveProfile, saveRoutineDraft, saveWorkout,
 } from '@/core/db';
 import { FinalRoundDatabase } from '@/core/db/database';
@@ -18,6 +18,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const workout = (id: string, startedAt: number, totalSec = 90): Workout => ({
   id, startedAt, totalSec, dances: { samba: 90 }, finals: 0, routineName: null, completed: false,
+  day: '2026-01-01', source: 'routine', songs: {},
 });
 
 it('guarda, renombra, reemplaza y borra rutinas', async () => {
@@ -37,7 +38,7 @@ it('un entrenamiento guardado varias veces es uno solo; los nuevos van primero',
   await saveWorkout(workout('b', 2));
   await saveWorkout(workout('a', 1, 300));
   expect((await listWorkouts()).map(({ id, totalSec }) => [id, totalSec])).toEqual([['b', 90], ['a', 300]]);
-  await deleteWorkout('b');
+  await deleteWorkouts(['b']);
   expect(await listWorkouts()).toHaveLength(1);
 });
 
@@ -101,6 +102,36 @@ it('actualizar desde la versión 4 conserva la biblioteca y las finales guardada
   expect(await current.covers.count()).toBe(1);
   expect(await current.routines.count()).toBe(0);
   expect(await current.workouts.count()).toBe(0);
-  expect(current.verno).toBe(5);
+  expect(current.verno).toBe(6);
   await current.delete();
+});
+
+it('actualizar desde la versión 5 conserva los entrenamientos y les suma el día, sin inventar canciones', async () => {
+  const name = 'actualizacion-historial';
+  // El esquema publicado en la 0.3.0.
+  const old = new Dexie(name);
+  old.version(5).stores({
+    tracks: 'id, danceId, fingerprint, createdAt', audioFiles: 'trackId', collections: 'id, kind, *trackIds', settings: 'key',
+    playerState: 'key', simulations: 'id, createdAt', renderParts: '[renderId+index], renderId', covers: 'trackId, tries',
+    routines: 'id, createdAt', workouts: 'id, startedAt',
+  });
+  const before = {
+    id: 'viejo', startedAt: new Date(2026, 11, 20, 23, 30).getTime(), totalSec: 900, dances: { samba: 600, tango: 200 },
+    finals: 1, routineName: 'Martes', completed: true,
+  };
+  const routine = { id: 'r', name: 'Martes', plan: toggleDance(createRoutine(), 'samba', []), createdAt: 1, updatedAt: 1 };
+  await old.table('workouts').add(before);
+  await old.table('routines').add(routine);
+  await old.table('tracks').add(makeTrack({ id: 'tema' }));
+  old.close();
+
+  const current = new FinalRoundDatabase(name);
+  expect(await current.workouts.toArray()).toEqual([{ ...before, day: '2026-12-20', source: 'routine', songs: {} }]);
+  expect(await current.routines.toArray()).toEqual([routine]);
+  expect(await current.tracks.count()).toBe(1);
+  current.close();
+  // Abrir de nuevo no convierte otra vez ni duplica.
+  const again = new FinalRoundDatabase(name);
+  expect(await again.workouts.count()).toBe(1);
+  await again.delete();
 });

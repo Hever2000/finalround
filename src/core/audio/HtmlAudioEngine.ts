@@ -1,3 +1,4 @@
+import type { SoundContent } from '@/domain/soundContent';
 import { setAudioSessionType } from './audioSession';
 import type { LivePlayback } from './live/LivePlayback';
 import { MediaSessionBridge } from './mediaSession';
@@ -9,6 +10,7 @@ import type {
   LoadOptions,
   NowPlaying,
   PlaybackFailure,
+  PlaybackMonitor,
   PlaybackSnapshot,
   SessionCallbacks,
   SessionOwner,
@@ -47,6 +49,9 @@ export class HtmlAudioEngine implements AudioEngine {
   private priming = false;
   private rate = 1;
   private lastPlaying = false;
+  private monitor: PlaybackMonitor | null = null;
+  /** La que se oye en el modo en vivo. */
+  private liveRate = 1;
 
   constructor(
     private readonly audio: HTMLAudioElement,
@@ -100,12 +105,17 @@ export class HtmlAudioEngine implements AudioEngine {
     return () => this.ownerListeners.delete(listener);
   }
 
-  createSource(blob: Blob): AudioSource {
+  setMonitor(monitor: PlaybackMonitor): void {
+    this.monitor = monitor;
+  }
+
+  createSource(blob: Blob, content: SoundContent | null = null): AudioSource {
     const url = URL.createObjectURL(blob);
     this.blobs.set(url, blob);
     let disposed = false;
     return {
       url,
+      content,
       dispose: () => {
         if (disposed) return;
         disposed = true;
@@ -157,7 +167,7 @@ export class HtmlAudioEngine implements AudioEngine {
       pause: whenActive(() => this.pause()),
       seek: whenActive((seconds: number) => this.seek(seconds)),
       prepareLive: (wanted: boolean) => this.live?.setWanted(wanted),
-      slideRate: whenActive((rate: number) => void this.live?.slide(rate)),
+      slideRate: whenActive((rate: number) => this.slideRate(rate)),
       setRate: whenActive((rate: number) => this.setRate(rate)),
       setNowPlaying: whenActive((info: NowPlaying | null) => this.media.setNowPlaying(info)),
       release: () => this.release(session),
@@ -202,6 +212,8 @@ export class HtmlAudioEngine implements AudioEngine {
   }
 
   private load(source: AudioSource, { startAt = 0, autoplay = false }: LoadOptions = {}): void {
+    // Todavía está lo anterior: cuenta hasta el último instante.
+    this.measure();
     this.priming = false;
     this.failureReported = false;
     this.currentUrl = source.url;
@@ -211,6 +223,8 @@ export class HtmlAudioEngine implements AudioEngine {
     // Al cambiar `src`, el navegador repone playbackRate a este valor.
     this.audio.defaultPlaybackRate = this.rate;
     this.audio.src = source.url;
+    const owner = this.top?.session.owner;
+    if (owner) this.monitor?.load(owner, source, startAt);
     this.setRate(this.rate);
     this.revokePending();
     if (autoplay) this.play();
@@ -238,19 +252,27 @@ export class HtmlAudioEngine implements AudioEngine {
     this.audio.pause();
     // El evento `pause` llega más tarde, y lo que está en vivo seguiría sonando.
     this.live?.leave('paused');
+    this.measure();
   }
 
   private seek(seconds: number): void {
     if (!this.currentUrl) return;
     const target = Math.max(0, seconds);
+    this.measure();
     if (this.audio.readyState < HAVE_METADATA) {
       this.pendingSeek = target;
     } else {
       const position = Math.min(target, this.duration);
       if (!this.live?.seek(position)) this.audio.currentTime = position;
     }
+    this.monitor?.seek(target);
     this.emitChange();
     this.publishPosition();
+  }
+
+  private slideRate(rate: number): void {
+    if (this.live?.slide(rate)) this.liveRate = rate;
+    this.measure();
   }
 
   /**
@@ -260,7 +282,9 @@ export class HtmlAudioEngine implements AudioEngine {
   private setRate(rate: number): void {
     this.rate = rate;
     // En vivo, el elemento está mudo y toma la velocidad sin que se oiga el corte.
-    if (!this.live?.settle(rate) && this.audio.playbackRate !== rate) this.audio.playbackRate = rate;
+    if (this.live?.settle(rate)) this.liveRate = rate;
+    else if (this.audio.playbackRate !== rate) this.audio.playbackRate = rate;
+    this.measure();
     this.publishPosition();
   }
 
@@ -278,6 +302,7 @@ export class HtmlAudioEngine implements AudioEngine {
     if (this.priming || !this.audio.ended) return;
     // Antes de encadenar: el tema siguiente tiene que arrancar en el elemento, audible.
     this.live?.leave('track');
+    this.monitor?.end(this.duration);
     this.top?.callbacks.onEnded?.();
     this.emitChange();
   }
@@ -292,6 +317,8 @@ export class HtmlAudioEngine implements AudioEngine {
 
   /** Vacía el elemento, sin destruirlo: conserva el permiso de reproducción. */
   private detach(): void {
+    this.measure();
+    this.monitor?.unload();
     this.live?.setSource(null);
     this.audio.pause();
     this.currentUrl = null;
@@ -343,12 +370,20 @@ export class HtmlAudioEngine implements AudioEngine {
 
   private emitChange(): void {
     if (this.priming) return;
+    this.measure();
     const snapshot = this.snapshot();
     const playing = snapshot.status === 'playing' || snapshot.status === 'loading';
     if (playing !== this.lastPlaying) this.publishPosition();
     this.media.setStatus(playing ? 'playing' : snapshot.status);
     this.emitPlaying(playing);
     this.top?.callbacks.onChange?.(snapshot);
+  }
+
+  /** Al terminar, la posición ya es la del final: de eso se ocupa `handleEnded`. */
+  private measure(): void {
+    const { audio } = this;
+    if (this.priming || !this.currentUrl || audio.ended) return;
+    this.monitor?.update(this.position, !audio.paused, this.live?.active ? this.liveRate : audio.playbackRate);
   }
 
   private emitPlaying(playing: boolean): void {

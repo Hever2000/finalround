@@ -15,8 +15,8 @@ const load = (name: keyof Pages) => async () => {
 
 export const routineRoutes = [
   { path: '/training', lazy: load('TrainingPage') },
+  { path: '/training/full', lazy: load('FullTrainingPage') },
   { path: '/training/setup', lazy: load('SetupPage') },
   { path: '/training/routine', lazy: load('RoutinePage') },
   { path: '/training/run', lazy: load('RunPage') },
-  { path: '/training/history', lazy: load('HistoryPage') },
 ];

@@ -44,7 +44,7 @@ async function setTime(page: Page, label: string, value: string) {
 /** El simulador está dentro de Entrenar. */
 async function openFinals(page: Page) {
   await page.getByRole('link', { name: 'Entrenar' }).click();
-  await page.getByRole('link', { name: 'Finales' }).click();
+  await page.getByRole('link', { name: /^Finales/ }).click();
 }
 
 async function configure(page: Page, { duration = '5', rest = '2' } = {}) {

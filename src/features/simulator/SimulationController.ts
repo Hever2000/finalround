@@ -3,6 +3,7 @@ import type { AudioEngine, AudioSession, AudioSource, NowPlaying, PlaybackFailur
 import { RenderError, discardQuietly, type RenderFailure, type RenderProgress, type RenderRequest, type RenderedSimulation } from '@/core/render';
 import { awakeSwitch } from '@/core/wakeLock';
 import type { SimulationPlan, SimulationSong } from '@/domain/simulation';
+import { finalContent } from '@/domain/soundContent';
 import { positionAt, previousTarget, skipTarget, type Timeline } from '@/domain/timeline';
 
 export type { SimulationPlan, SimulationSong };
@@ -140,7 +141,7 @@ export class SimulationController {
 
   private begin(render: RenderedSimulation): void {
     this.render = render;
-    this.source = this.deps.engine.createSource(render.blob);
+    this.source = this.deps.engine.createSource(render.blob, finalContent(this.state.songs, render.timeline));
     this.announcedSegment = -1;
     const { timeline, channels, restSoundFailed } = render;
     this.store.setState({ phase: 'running', timeline, mono: channels === 1, restSoundFailed });

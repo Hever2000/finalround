@@ -5,7 +5,7 @@ import type { Workout } from '@/domain/workout';
 import { DanceLogo } from '@/ui/DanceLogo';
 
 /** Cuánto se entrenó de cada baile y cuántas finales. El total va aparte. */
-export function WorkoutSummary({ workout: { dances, finals } }: { workout: Workout }) {
+export function WorkoutSummary({ workout: { dances, finals } }: { workout: Pick<Workout, 'dances' | 'finals'> }) {
   const { t } = useTranslation();
   const trained = DANCES.flatMap(({ id }) => (dances[id] ? [{ id, seconds: dances[id] }] : []));
   return (

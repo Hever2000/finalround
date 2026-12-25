@@ -1,3 +1,5 @@
+import type { SoundContent } from '@/domain/soundContent';
+
 export type SessionOwner = 'library' | 'simulation' | 'routine';
 
 export type PlaybackFailure =
@@ -29,6 +31,8 @@ export interface NowPlaying {
 /** Audio listo para asignarse de forma síncrona. Quien la crea debe liberarla. */
 export interface AudioSource {
   readonly url: string;
+  /** Qué canciones tiene, para el registro de práctica. `null`: no se registra. */
+  content: SoundContent | null;
   /** Si todavía está sonando, la URL se revoca recién al reemplazarla. */
   dispose(): void;
 }
@@ -87,13 +91,29 @@ export interface AudioSession {
   release(): void;
 }
 
+/**
+ * Sigue todo lo que suena, venga de donde venga. Está en el motor, por donde
+ * pasa todo el audio: así ninguna reproducción se cuenta dos veces.
+ */
+export interface PlaybackMonitor {
+  load(owner: SessionOwner, source: AudioSource, startAt: number): void;
+  /** `position` es lo que se oye en este instante; `sounding` y `rate` valen desde ahora. */
+  update(position: number, sounding: boolean, rate: number): void;
+  /** Después de un `update` con la posición anterior. */
+  seek(position: number): void;
+  end(duration: number): void;
+  unload(): void;
+}
+
 export interface AudioEngine {
   /** Toma el elemento; la sesión activa, si hay, queda suspendida. */
   acquire(owner: SessionOwner, callbacks: SessionCallbacks): AudioSession;
   /** Quién tiene el elemento ahora. */
   readonly activeOwner: SessionOwner | null;
   onOwnerChange(listener: () => void): () => void;
-  createSource(blob: Blob): AudioSource;
+  createSource(blob: Blob, content?: SoundContent | null): AudioSource;
+  /** Hay uno solo: el del registro de práctica. */
+  setMonitor(monitor: PlaybackMonitor): void;
   /** Pausa lo que esté sonando, sea cual sea la sesión, sin quitarle el elemento. */
   pauseActive(): void;
   isPlaying(): boolean;
