@@ -5,6 +5,7 @@ import { SelectField } from '@/ui/Field';
 import { PageHeader } from '@/ui/Page';
 import { showToast } from '@/ui/toast';
 import { AboutApp } from './components/AboutApp';
+import { BackupSection } from './components/BackupSection';
 import { InstallSection } from './components/InstallSection';
 import { SettingsSection } from './components/SettingsSection';
 import { StorageSection } from './components/StorageSection';
@@ -43,6 +44,7 @@ export function SettingsPage() {
           </SelectField>
         </section>
         <StorageSection />
+        <BackupSection />
         <InstallSection />
         <SettingsSection title={t('settings.about')}>
           <AboutApp />

@@ -46,7 +46,10 @@ Estado de cada afirmación:
 
 ## En todas las plataformas
 
-- **La música existe solo en el dispositivo.** Borrar los datos del navegador o desinstalar la app puede eliminarla. No hay copia de seguridad ni sincronización: conviene guardar los archivos originales.
+- **La música existe solo en el dispositivo.** Borrar los datos del navegador o desinstalar la app puede eliminarla. La copia de seguridad se hace a mano, desde Ajustes, y no hay sincronización.
+- **La copia admite hasta 4 GB**, el límite de un ZIP común. No incluye la cola ni los borradores sin guardar.
+- **La copia no se probó en un teléfono real.** En iPhone se guarda desde el panel de compartir, y no sabemos si una biblioteca muy grande agota la memoria en ese paso.
+- **Safari en Mac puede descomprimir el ZIP al descargarlo.** Hay que desactivar «Abrir archivos seguros al descargarlos»: solo se restaura el ZIP original.
 - **Sin conexión:** hace falta abrir la app una vez con Internet y esperar a que termine de guardarse.
 - **Formatos:** solo MP3 y WAV sin protección. No se puede usar música de Spotify, Apple Music ni otros servicios.
 - **Recargar durante una final la cancela.** La configuración sin guardar sí se conserva.

@@ -27,6 +27,12 @@ export async function initSettings(): Promise<void> {
   applyTheme(settings.theme);
 }
 
+/** Cuando cambiaron en la base sin pasar por acá: al restaurar una copia. */
+export async function reloadSettings(): Promise<void> {
+  await initSettings();
+  await changeLanguage(activeLanguage());
+}
+
 export async function updateSettings(change: Partial<Settings>): Promise<void> {
   useSettings.setState(change);
   const settings = useSettings.getState();

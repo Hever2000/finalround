@@ -28,7 +28,7 @@ src/
   app/        arranque, rutas, navegación. Conecta los módulos entre sí.
   features/   home, library, player, simulator, routine, stats, bpm, settings, profile, artwork
   ui/         componentes compartidos, sin datos
-  core/       db, audio, practice, bpm, covers, render, import, storage, i18n, pwa. Sin interfaz.
+  core/       db, audio, practice, bpm, covers, render, import, backup, storage, i18n, pwa. Sin interfaz.
   domain/     tipos y lógica pura: bailes, cola, simulación, rutinas, práctica, tempo, reglamentos
 ```
 
@@ -67,6 +67,25 @@ Base `finalround`, versión 6 (`src/core/db/database.ts`).
 - Al importar sin elegir baile, `domain/detectDance.ts` lo toma del título y, si no dice nada, del nombre del archivo. Si nombra dos o más, queda `null`. `organizeByTitle` hace lo mismo, solo por título, con lo que está sin clasificar.
 - No hay índices únicos, salvo las claves primarias, por un fallo de WebKit ya documentado. Los duplicados se detectan por huella (tamaño más tres muestras del archivo).
 - Para cambiar el esquema se agrega otra versión; las anteriores no se modifican. La 2 y la 3 solo suman una tabla cada una. `tests/unit/covers.test.ts` y `e2e/artwork.spec.ts` abren una base de la versión 2 y comprueban que todo sigue ahí. La 6 agrega a cada entrenamiento su día y de dónde salió; los anteriores quedan sin canciones, porque ese dato no se guardaba (`tests/unit/routineStorage.test.ts`).
+
+### Copia de seguridad (`core/backup`)
+
+Un ZIP sin comprimir con `finalround.json` (los datos), `musica/` y la foto del perfil.
+
+| Alternativa | Por qué no |
+|---|---|
+| Solo los datos, sin audio | Obliga a conservar los archivos originales |
+| JSON con el audio en base64 | Pesa un tercio más y hay que tenerlo entero en memoria |
+| Una biblioteca de ZIP | Sin compresión, el formato son unas 100 líneas (`zip.ts`) |
+| Sincronizar con un servidor | Necesita cuentas y rompe la idea de que nada sale del dispositivo |
+
+- **Memoria.** El archivo es un `Blob` hecho de referencias a los audios de la base. Solo se lee de a 1 MB, para la suma de control (CRC-32), que al restaurar detecta canciones dañadas.
+- **Restaurar es sumar.** Una canción que ya está se reconoce por su huella y las listas pasan a apuntar a ella. Solo se le completa lo vacío: baile, favorito y tempo. Las filas con el mismo id y los ajustes ya elegidos quedan como estaban.
+- **Si se corta, se repite.** Cada canción se guarda en su propia transacción y el resto en una sola al final. Repetirla no duplica nada.
+- **Primero se revisa.** `parseManifest` controla todos los datos antes de escribir: una fila mal formada rompería las pantallas en cada arranque.
+- **Versiones.** La copia lleva la versión de la base (`SCHEMA_VERSION` en `domain/backup.ts`). Al cambiar la base, una prueba falla hasta que se decida cómo convertir las copias anteriores.
+- Quedan afuera las tapas, que se vuelven a sacar de cada archivo, la cola y los borradores.
+- Guardar pide un segundo toque: iOS solo abre el panel de compartir como respuesta directa a uno. En los demás se descarga.
 
 ## Audio
 
