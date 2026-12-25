@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createBackup, onBackupRestored, restoreBackup, saveBackup } from '@/core/backup';
+import { createBackup, onBackupRestored, partBytes, restoreBackup, saveBackup } from '@/core/backup';
 import { createZip, readZip } from '@/core/backup/zip';
 import { addTrack, createCollection, db, getAudioBlob, loadProfile, loadSettings, saveProfile, saveSettings } from '@/core/db';
 import { SCHEMA_VERSION } from '@/domain/backup';
@@ -53,6 +53,15 @@ async function withManifest(file: Blob, edit: (manifest: Editable) => void): Pro
   return createZip([...entries].map(([name, { blob }]) => ({ name, blob: name === 'finalround.json' ? new Blob([JSON.stringify(manifest)]) : blob })));
 }
 
+/** Con 12 bytes entra una canción por parte. */
+const inParts = async () => {
+  await seed();
+  const before = await read();
+  const parts = await createBackup(12);
+  await clear();
+  return { before, parts };
+};
+
 beforeEach(clear);
 
 describe('zip', () => {
@@ -91,6 +100,15 @@ describe('guardar el archivo en iPhone', () => {
     expect(await saveBackup(file)).toBe(true);
     expect(share).toHaveBeenCalledWith({ files: [file] });
   });
+  it('la copia va en partes, porque WebKit lee entero en memoria lo que comparte', () => {
+    expect(partBytes()).toBeLessThanOrEqual(100_000_000);
+    vi.stubGlobal('navigator', { userAgent: 'Android', maxTouchPoints: 5 });
+    expect(partBytes()).toBeUndefined();
+  });
+  it('un segundo toque mientras el panel se abre no es un error', async () => {
+    share.mockRejectedValueOnce(new DOMException('', 'InvalidStateError'));
+    expect(await saveBackup(file)).toBe(false);
+  });
   it('cerrar el panel no es un error, pero otro fallo sí', async () => {
     share.mockRejectedValueOnce(new DOMException('', 'AbortError')).mockRejectedValueOnce(new DOMException('', 'NotAllowedError'));
     expect(await saveBackup(file)).toBe(false);
@@ -103,12 +121,12 @@ describe('copia de seguridad', () => {
     await seed();
     const before = await read();
     const progress = vi.fn();
-    const file = await createBackup(progress);
+    const [file] = (await createBackup(undefined, progress)) as [File];
     expect(progress).toHaveBeenLastCalledWith(2, 2);
     expect(file.name).toMatch(/^FinalRound-\d{4}-\d\d-\d\d\.zip$/);
 
     await clear();
-    expect(await restoreBackup(file)).toEqual({ added: 2, existing: 0, damaged: 0 });
+    expect(await restoreBackup([file])).toEqual({ added: 2, existing: 0, damaged: 0, missing: 0 });
     expect(await read()).toEqual(before);
     expect(await (await getAudioBlob('a'))!.text()).toBe('audio de a');
     expect((await getAudioBlob('a'))!.type).toBe('audio/mpeg');
@@ -119,27 +137,59 @@ describe('copia de seguridad', () => {
     expect(profile.photo!.type).toBe('image/jpeg');
   });
 
+  describe('en partes', () => {
+    it('cada una es un ZIP chico, y juntas devuelven todo en cualquier orden', async () => {
+      const { before, parts } = await inParts();
+      expect(parts.map(({ name }) => name.replace(/\d{4}-\d\d-\d\d/, 'día'))).toEqual(['FinalRound-día-1de2.zip', 'FinalRound-día-2de2.zip']);
+      for (const part of parts) expect([...(await readZip(part))!.keys()].filter((name) => name.startsWith('musica/'))).toHaveLength(1);
+      expect(await restoreBackup(parts.toReversed())).toEqual({ added: 2, existing: 0, damaged: 0, missing: 0 });
+      expect(await read()).toEqual(before);
+      expect(await (await loadProfile()).photo!.text()).toBe('foto');
+    });
+
+    it('si falta una, restaura el resto y avisa; después se completa', async () => {
+      const { parts } = await inParts();
+      expect(await restoreBackup([parts[1]!])).toEqual({ added: 1, existing: 0, damaged: 0, missing: 1 });
+      expect(await restoreBackup(parts)).toEqual({ added: 1, existing: 1, damaged: 0, missing: 0 });
+      expect((await db.collections.toArray())[0]!.trackIds.toSorted()).toEqual(['a', 'b']);
+      expect((await loadProfile()).name).toBe('Ana');
+    });
+
+    it('sirven partes de dos copias distintas, por si hubo que rehacerla a la mitad', async () => {
+      const { before, parts } = await inParts();
+      const other = await withManifest(parts[1]!, (manifest) => (manifest.createdAt += 1000));
+      expect(await restoreBackup([parts[0]!, other])).toEqual({ added: 2, existing: 0, damaged: 0, missing: 0 });
+      expect(await read()).toEqual(before);
+    });
+
+    it('un archivo ajeno entre las partes no cambia nada', async () => {
+      const { parts } = await inParts();
+      await expect(restoreBackup([...parts, new Blob(['otra cosa'])])).rejects.toMatchObject({ reason: 'invalid' });
+      expect(await db.tracks.count()).toBe(0);
+    });
+  });
+
   it('las canciones se pueden sacar del archivo, sin nombres repetidos ni prohibidos', async () => {
     await addTrack(makeTrack({ id: 'a', title: 'A/B: ¿sí?', artist: 'X', mime: 'audio/mpeg', fingerprint: '1' }), audio('1'), null);
     await addTrack(makeTrack({ id: 'b', title: 'Tema', fingerprint: '2' }), audio('2'), null);
     await addTrack(makeTrack({ id: 'c', title: 'TEMA', fingerprint: '3' }), audio('3'), null);
-    const names = [...(await readZip(await createBackup()))!.keys()];
+    const names = [...(await readZip((await createBackup())[0]!))!.keys()];
     expect(names.toSorted()).toEqual(['finalround.json', 'musica/TEMA (2).wav', 'musica/Tema.wav', 'musica/X - A_B_ ¿sí_.mp3']);
   });
 
   it('un tema sin audio no impide hacer la copia', async () => {
     await seed();
     await db.audioFiles.delete('b');
-    const file = await createBackup();
+    const [file] = (await createBackup()) as [File];
     await clear();
-    expect(await restoreBackup(file)).toMatchObject({ added: 1 });
+    expect(await restoreBackup([file])).toMatchObject({ added: 1 });
     expect((await db.collections.toArray())[0]!.trackIds).toEqual(['a']);
   });
 
   it('restaurar dos veces no duplica nada', async () => {
     await seed();
-    const file = await createBackup();
-    expect(await restoreBackup(file)).toEqual({ added: 0, existing: 2, damaged: 0 });
+    const [file] = (await createBackup()) as [File];
+    expect(await restoreBackup([file])).toEqual({ added: 0, existing: 2, damaged: 0, missing: 0 });
     for (const [table, count] of [[db.tracks, 2], [db.collections, 1], [db.simulations, 1], [db.routines, 1], [db.workouts, 1]] as const) {
       expect(await table.count(), table.name).toBe(count);
     }
@@ -147,10 +197,10 @@ describe('copia de seguridad', () => {
 
   it('si la canción ya se volvió a importar, completa lo que falta y las listas apuntan a ella', async () => {
     await seed();
-    const file = await createBackup();
+    const [file] = (await createBackup()) as [File];
     await clear();
     await addTrack(makeTrack({ id: 'nueva', title: 'Mi título', danceId: null, fingerprint: 'fa' }), audio('audio de a'), null);
-    expect(await restoreBackup(file)).toEqual({ added: 1, existing: 1, damaged: 0 });
+    expect(await restoreBackup([file])).toEqual({ added: 1, existing: 1, damaged: 0, missing: 0 });
     expect(await db.tracks.get('nueva')).toMatchObject({ title: 'Mi título', danceId: 'samba', favorite: true, bpm: 100, bpmSource: 'manual' });
     expect((await db.collections.toArray())[0]!.trackIds).toEqual(['b', 'nueva']);
     expect((await db.simulations.get('s'))!.setup.slots[1]!.trackId).toBe('nueva');
@@ -160,13 +210,13 @@ describe('copia de seguridad', () => {
 
   it('no pisa lo que ya se eligió en este dispositivo', async () => {
     await seed();
-    const file = await createBackup();
+    const [file] = (await createBackup()) as [File];
     await saveSettings({ language: 'en', theme: 'dark' });
     await saveProfile({ name: 'Otra', description: '', photo: null });
     await db.tracks.update('a', { danceId: 'jive', bpm: 40 });
     await db.simulations.update('s', { name: 'Cambiada' });
     await db.collections.toCollection().modify({ name: 'Renombrada', trackIds: ['a'] });
-    await restoreBackup(file);
+    await restoreBackup([file]);
     expect(await loadSettings()).toEqual({ language: 'en', theme: 'dark' });
     expect((await loadProfile()).name).toBe('Otra');
     expect(await db.tracks.get('a')).toMatchObject({ danceId: 'jive', bpm: 40 });
@@ -176,17 +226,17 @@ describe('copia de seguridad', () => {
 
   it('una canción dañada se saltea y el resto se restaura', async () => {
     await seed();
-    const data = await bytes(await createBackup());
+    const data = await bytes((await createBackup())[0]!);
     const at = Buffer.from(data).indexOf('audio de a');
     data[at] = 0;
     await clear();
-    expect(await restoreBackup(new Blob([data]))).toEqual({ added: 1, existing: 0, damaged: 1 });
+    expect(await restoreBackup([new Blob([data])])).toEqual({ added: 1, existing: 0, damaged: 1, missing: 0 });
     expect((await db.tracks.toArray()).map(({ id }) => id)).toEqual(['b']);
   });
 
   it('rechaza lo que no es una copia sin tocar la biblioteca', async () => {
     await seed();
-    const file = await createBackup();
+    const [file] = (await createBackup()) as [File];
     await clear();
     const bad = [
       new Blob(['cualquier cosa']),
@@ -202,31 +252,31 @@ describe('copia de seguridad', () => {
       await withManifest(file, (manifest) => (manifest.settings.theme = 'rosa')),
     ];
     for (const [index, blob] of bad.entries()) {
-      await expect(restoreBackup(blob), String(index)).rejects.toMatchObject({ reason: 'invalid' });
+      await expect(restoreBackup([blob]), String(index)).rejects.toMatchObject({ reason: 'invalid' });
     }
     for (const table of db.tables) expect(await table.count(), table.name).toBe(0);
   });
 
   it('una copia de una versión más nueva pide actualizar', async () => {
     await seed();
-    const file = await withManifest(await createBackup(), (manifest) => (manifest.schemaVersion += 1));
-    await expect(restoreBackup(file)).rejects.toMatchObject({ reason: 'newer' });
+    const file = await withManifest((await createBackup())[0]!, (manifest) => (manifest.schemaVersion += 1));
+    await expect(restoreBackup([file])).rejects.toMatchObject({ reason: 'newer' });
   });
 
   it('sin lugar para la música que falta, avisa antes de empezar', async () => {
     await seed();
-    const file = await createBackup();
+    const [file] = (await createBackup()) as [File];
     await clear();
-    await expect(restoreBackup(file, undefined, async () => 5)).rejects.toMatchObject({ reason: 'quota' });
+    await expect(restoreBackup([file], undefined, async () => 5)).rejects.toMatchObject({ reason: 'quota' });
     expect(await db.tracks.count()).toBe(0);
   });
 
   it('avisa que cambiaron las preferencias', async () => {
     await seed();
-    const file = await createBackup();
+    const [file] = (await createBackup()) as [File];
     const listener = vi.fn();
     const stop = onBackupRestored(listener);
-    await restoreBackup(file);
+    await restoreBackup([file]);
     stop();
     expect(listener).toHaveBeenCalledOnce();
   });

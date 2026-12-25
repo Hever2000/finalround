@@ -45,9 +45,11 @@ El resultado es un solo número entero, el BPM de baile: compases por minuto. Se
 
 ## Copia de seguridad
 
-En **Ajustes → Copia de seguridad**, «Crear copia» arma un solo archivo con la música, playlists, carpetas, finales, rutinas, estadísticas, perfil y ajustes. Guardalo fuera de la app (Archivos, Drive, una computadora) y, después de reinstalar, elegilo en «Restaurar una copia». Restaurar suma lo que falte: no borra ni pisa lo que ya haya.
+En **Ajustes → Copia de seguridad**, «Crear copia» guarda la música, playlists, carpetas, finales, rutinas, estadísticas, perfil y ajustes. Dejá el archivo fuera de la app (Archivos, Drive, una computadora) y, después de reinstalar, elegilo en «Restaurar una copia». Restaurar suma lo que falte: no borra ni pisa lo que ya haya.
 
-Es un ZIP común: las canciones se pueden sacar de la carpeta `musica` en cualquier computadora. No lo descomprimas ni lo vuelvas a comprimir si lo querés restaurar.
+Es un ZIP común: las canciones se pueden sacar de la carpeta `musica` en cualquier computadora. En iPhone, una biblioteca grande va en varias partes de unos 100 MB: guardalas todas y, al restaurar, elegilas juntas.
+
+No lo descomprimas ni lo vuelvas a comprimir si lo querés restaurar.
 
 ## Requisitos
 
@@ -113,7 +115,7 @@ La app necesita HTTPS para instalarse y funcionar sin conexión.
 ## Limitaciones
 
 - La música existe solo en el dispositivo. Borrar los datos del navegador o desinstalar la app puede eliminarla. Hacé una [copia de seguridad](#copia-de-seguridad).
-- La copia de seguridad es manual y admite hasta 4 GB. No hay sincronización entre dispositivos.
+- La copia de seguridad es manual. No hay sincronización entre dispositivos.
 - En iPhone el volumen se maneja solo con los botones del teléfono.
 - La reproducción con la pantalla bloqueada depende del sistema. Todavía falta probarla en un iPhone y en un Android reales.
 - En el simulador, el título en la pantalla bloqueada puede atrasarse si el sistema suspende la app. El audio sigue bien.

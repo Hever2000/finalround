@@ -6,14 +6,21 @@ import { isIos } from '../pwa/platform';
  */
 const savesByShare = (file: File): boolean => isIos() && navigator.canShare?.({ files: [file] }) === true;
 
-/** Hay que llamarla en un toque. `false`: la persona cerró el panel sin guardar. */
+/**
+ * WebKit lee entero en memoria, y copia, cada archivo que se comparte
+ * (WebCore/page/ShareDataReader.cpp). Con una copia de 600 MB, el panel no se
+ * abría en un iPhone. `undefined`: donde se descarga, alcanza el máximo de un ZIP.
+ */
+export const partBytes = (): number | undefined => (isIos() ? 100_000_000 : undefined);
+
+/** Hay que llamarla en un toque. `false`: no se guardó, porque se cerró el panel o ya se estaba abriendo. */
 export async function saveBackup(file: File): Promise<boolean> {
   if (savesByShare(file)) {
     try {
       await navigator.share({ files: [file] });
       return true;
     } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return false;
+      if (error instanceof DOMException && (error.name === 'AbortError' || error.name === 'InvalidStateError')) return false;
       throw error;
     }
   }
