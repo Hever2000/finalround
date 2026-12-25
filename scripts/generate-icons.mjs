@@ -21,16 +21,20 @@ const DEFS = `<defs>
     <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="400" y1="70" x2="330" y2="436"><stop stop-color="#97d6fa"/><stop offset="1" stop-color="#4ea5e0"/></linearGradient>
     <linearGradient id="white" gradientUnits="userSpaceOnUse" x1="150" y1="190" x2="250" y2="450"><stop offset=".3" stop-color="#ffffff"/><stop offset="1" stop-color="#d3e2f4"/></linearGradient>
     <filter id="blur" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="11"/></filter>
-    <filter id="lift" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#03071a" flood-opacity=".45"/></filter>
+    <filter id="lift" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="9" stdDeviation="10" flood-color="#03071a" flood-opacity=".28"/></filter>
     <clipPath id="cloth"><path d="${ARM}"/><path d="${SKIRT}"/></clipPath>
+    <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#ffffff"/><path d="${BODY}" stroke="#000000" stroke-width="18" stroke-linejoin="round"/></mask>
   </defs>`;
 
 /**
  * Una bailarina en pleno giro: brazo y vuelo del vestido en celeste, cuerpo en blanco. El
- * cuerpo le hace sombra a la tela, como un pliegue: eso los separa, sin una línea.
+ * cuerpo le hace sombra a la tela, como un pliegue, y un corte fino deja ver el fondo entre
+ * los dos: así se distinguen también en chico.
  */
-const DANCER = `<g fill="url(#sky)"><path d="${ARM}"/><path d="${SKIRT}"/></g>
-    <g clip-path="url(#cloth)"><path d="${BODY}" transform="translate(12 5)" fill="#0b2a5c" stroke="#0b2a5c" stroke-width="8" opacity=".55" filter="url(#blur)"/></g>
+const DANCER = `<g mask="url(#gap)">
+      <g fill="url(#sky)"><path d="${ARM}"/><path d="${SKIRT}"/></g>
+      <g clip-path="url(#cloth)"><path d="${BODY}" transform="translate(12 5)" fill="#0b2a5c" stroke="#0b2a5c" stroke-width="24" opacity=".5" filter="url(#blur)"/></g>
+    </g>
     <path d="${BODY}" fill="url(#white)"/>
     <circle cx="214" cy="96" r="35" fill="#ffffff"/>`;
 
