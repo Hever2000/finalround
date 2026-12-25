@@ -8,31 +8,43 @@ import { chromium } from '@playwright/test';
 
 const OUT = new URL('../public/icons/', import.meta.url);
 
-/** El `--bg` oscuro de src/index.css. */
-const BACKGROUND = '#0e1633';
-const WHITE = '#ffffff';
-const SKY = '#74c0f0';
-
 const BODY = 'M204 146C240 154 252 190 240 234C224 296 254 378 340 436C236 460 120 436 54 362C134 342 184 296 186 236C187 198 184 166 204 146Z';
+const ARM = 'M200 150C290 176 372 146 446 70C430 164 334 218 226 200Z';
+const SKIRT = 'M240 234C224 296 254 378 340 436C408 424 452 388 474 334C378 366 280 334 240 234Z';
+
+/**
+ * La luz viene de arriba: todo es más claro ahí. El fondo es el `--bg` oscuro de src/index.css,
+ * apenas aclarado arriba y oscurecido abajo.
+ */
+const DEFS = `<defs>
+    <linearGradient id="background" gradientUnits="userSpaceOnUse" x1="256" y1="0" x2="256" y2="512"><stop stop-color="#1b2856"/><stop offset="1" stop-color="#0a1029"/></linearGradient>
+    <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="400" y1="70" x2="330" y2="436"><stop stop-color="#97d6fa"/><stop offset="1" stop-color="#4ea5e0"/></linearGradient>
+    <linearGradient id="white" gradientUnits="userSpaceOnUse" x1="150" y1="190" x2="250" y2="450"><stop offset=".3" stop-color="#ffffff"/><stop offset="1" stop-color="#d3e2f4"/></linearGradient>
+    <filter id="blur" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="11"/></filter>
+    <filter id="lift" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#03071a" flood-opacity=".45"/></filter>
+    <clipPath id="cloth"><path d="${ARM}"/><path d="${SKIRT}"/></clipPath>
+  </defs>`;
 
 /**
  * Una bailarina en pleno giro: brazo y vuelo del vestido en celeste, cuerpo en blanco. El
- * contorno del cuerpo, del color del fondo, los separa: así se distinguen también en chico.
+ * cuerpo le hace sombra a la tela, como un pliegue: eso los separa, sin una línea.
  */
-const DANCER = `<g fill="${SKY}">
-    <path d="M200 150C290 176 372 146 446 70C430 164 334 218 226 200Z"/>
-    <path d="M240 234C224 296 254 378 340 436C408 424 452 388 474 334C378 366 280 334 240 234Z"/>
-  </g>
-  <path d="${BODY}" fill="${WHITE}" stroke="${BACKGROUND}" stroke-width="20" stroke-linejoin="round" paint-order="stroke"/>
-  <circle cx="214" cy="96" r="35" fill="${WHITE}"/>`;
+const DANCER = `<g fill="url(#sky)"><path d="${ARM}"/><path d="${SKIRT}"/></g>
+    <g clip-path="url(#cloth)"><path d="${BODY}" transform="translate(12 5)" fill="#0b2a5c" stroke="#0b2a5c" stroke-width="8" opacity=".55" filter="url(#blur)"/></g>
+    <path d="${BODY}" fill="url(#white)"/>
+    <circle cx="214" cy="96" r="35" fill="#ffffff"/>`;
 
 /** `radius` 0 deja el fondo entero: iOS y Android recortan la forma. */
 function icon({ scale, radius }) {
   // El dibujo ocupa de 54 a 474 y de 61 a 446: se corre para que quede centrado.
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="${radius}" fill="${BACKGROUND}"/>
-  <g transform="translate(256 256) scale(${scale}) translate(-264 -254)">${DANCER}</g>
-</svg>`;
+  ${DEFS}
+  <rect width="512" height="512" rx="${radius}" fill="url(#background)"/>
+  <g transform="translate(256 256) scale(${scale}) translate(-264 -254)" filter="url(#lift)">
+    ${DANCER}
+  </g>
+</svg>
+`;
 }
 
 const ICONS = [
