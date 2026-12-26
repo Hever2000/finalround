@@ -1,11 +1,13 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
-type Variant = 'primary' | 'secondary' | 'danger' | 'plain';
+type Variant = 'primary' | 'secondary' | 'danger' | 'dangerOutline' | 'plain';
 
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-action text-on-action hover:opacity-90',
   secondary: 'bg-raised text-text hover:bg-line',
   danger: 'bg-danger text-bg hover:opacity-90',
+  /** Se ve sin competir con la acción principal; la confirmación va en `danger`. */
+  dangerOutline: 'border-2 border-danger text-danger hover:bg-raised',
   plain: 'text-text underline-offset-4 hover:underline',
 };
 

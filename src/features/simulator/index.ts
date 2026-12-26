@@ -1,6 +1,7 @@
 import { restoreDrafts } from './setupStore';
 
 export { SongPicker } from './components/SongPicker';
+export { TrackChoices } from './components/TrackChoices';
 export { SimulationBar } from './SimulationBar';
 export { describeFinal, useSimulationActive } from './simulation';
 export { restoreDrafts, selectDiscipline, useSetupStore } from './setupStore';

@@ -4,7 +4,7 @@ import { getDance } from '@/domain/dances';
 import { formatTime } from '@/domain/format';
 import type { RoutinePosition, RoutineRun } from '@/domain/routineRun';
 import { Button, IconButton } from '@/ui/Button';
-import { CloseIcon, NextIcon, PlayIcon, PreviousIcon } from '@/ui/icons';
+import { CloseIcon, NextIcon, PlayIcon, PreviousIcon, StopIcon } from '@/ui/icons';
 import { SegmentedProgress } from '@/ui/SegmentedProgress';
 import { SpeedControl } from '@/ui/SpeedControl';
 import { ConfirmSheet } from '@/ui/Sheet';
@@ -14,6 +14,7 @@ import { useBlockName } from '../useBlockName';
 import { useItemName } from '../useItemName';
 import { useRoutinePosition } from '../useRoutinePosition';
 import { ActivityArt } from './ActivityArt';
+import { ChangeSong } from './ChangeSong';
 
 export function RunningView({ onCancel }: { onCancel: () => void }) {
   const { t } = useTranslation();
@@ -80,6 +81,7 @@ export function RunningView({ onCancel }: { onCancel: () => void }) {
               {t('routine.clockRunning')}
             </p>
           )}
+          <ChangeSong position={position} />
           <SpeedControl rate={rate} target={routine} />
         </div>
       )}
@@ -87,9 +89,15 @@ export function RunningView({ onCancel }: { onCancel: () => void }) {
       <NextActivity run={run} position={position} />
       {mono && <p className="mt-4 text-sm text-muted">{t('simulator.mono')}</p>}
       {restSoundFailed && <p className="mt-4 text-sm text-muted">{t('simulator.restSoundFailed')}</p>}
-      <Button variant="plain" className="mt-4 -ml-4 text-muted" onClick={waitingForTap ? onCancel : () => setConfirming(true)}>
-        {t(waitingForTap ? 'common.cancel' : 'routine.finish')}
-      </Button>
+      {waitingForTap ? (
+        <Button variant="plain" className="mt-4 -ml-4 text-muted" onClick={onCancel}>
+          {t('common.cancel')}
+        </Button>
+      ) : (
+        <Button variant="dangerOutline" className="mt-8 w-full" icon={<StopIcon />} onClick={() => setConfirming(true)}>
+          {t('routine.finish')}
+        </Button>
+      )}
       {confirming && (
         <ConfirmSheet
           title={t('routine.finishTitle')}

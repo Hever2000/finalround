@@ -411,6 +411,105 @@ describe('velocidad', () => {
   });
 });
 
+const heardId = () => {
+  const item = current();
+  return item.kind === 'song' ? item.song.trackId : null;
+};
+
+describe('cambiar de canción', () => {
+  it('al azar pone otra del mismo ritmo, sin repetir hasta agotarlas, y el ritmo dura lo mismo', async () => {
+    await startDances(300);
+    const heard = [heardId()];
+    for (let change = 0; change < 2; change += 1) {
+      play(10);
+      await controller.changeSong(danceTracks);
+      heard.push(heardId());
+    }
+    await settle();
+    expect(new Set(heard)).toEqual(new Set(['samba-1', 'samba-2', 'samba-3']));
+    expect(sounding()).toBe(heard[2]);
+    expect(state()).toMatchObject({ playing: true, currentTime: 0 });
+    expect(musicLeft()).toBeCloseTo(280);
+    for (let songs = 0; current().block === 0; songs += 1) {
+      expect(songs).toBeLessThan(6);
+      playOut();
+      await settle();
+    }
+    expect(clock).toBe(1_000_000 + 300_000);
+  });
+
+  it('a mano pone la elegida, aunque se haya importado recién; si ya iba a sonar, se adelanta', async () => {
+    await startDances(300);
+    await controller.changeSong([...danceTracks, song('nueva', 'samba')], 'nueva');
+    await settle();
+    expect(sounding()).toBe('nueva');
+    const next = state().run.items[state().itemIndex + 1]!;
+    const id = next.kind === 'song' ? next.song.trackId : '';
+    await controller.changeSong(danceTracks, id);
+    expect(sounding()).toBe(id);
+    expect(musicLeft()).toBeLessThanOrEqual(300);
+    await settle();
+    expect(musicLeft()).toBeCloseTo(300);
+  });
+
+  it('en pausa cambia y sigue en pausa', async () => {
+    await startDances(300);
+    controller.toggle();
+    await controller.changeSong(danceTracks);
+    expect(heardId()).not.toBe('samba-1');
+    expect(audio.paused).toBe(true);
+    controller.toggle();
+    expect(state()).toMatchObject({ playing: true, currentTime: 0 });
+  });
+
+  it('conserva la velocidad, y una canción más larga que el tiempo termina con fade', async () => {
+    await startDances(100);
+    await speed(1.25);
+    play(60);
+    await controller.changeSong(danceTracks);
+    await settle();
+    expect(audio.playbackRate).toBe(1.25);
+    // Quedan 40 s a 1,25: 50 de música.
+    expect(render.mock.lastCall![0].songs[0]!.playsSec).toBe(50);
+  });
+
+  it('si la elegida no se puede leer, avisa y la actual sigue; al azar prueba con otra', async () => {
+    await startDances(100);
+    const before = sounding();
+    const others = ['samba-1', 'samba-2', 'samba-3'].filter((id) => id !== heardId());
+    getBlob.mockImplementation(async (id) => (id === others[0] ? null : named(id, 100)));
+    await controller.changeSong(danceTracks, others[0]);
+    expect(sounding()).toBe(before);
+    expect(state()).toMatchObject({ playing: true, skipped: { song: { trackId: others[0] } } });
+    await controller.changeSong(danceTracks);
+    expect(sounding()).toBe(others[1]);
+    expect(state().skipped).toBeNull();
+  });
+
+  it('si el ritmo cambió mientras se leía, o es una final, no hace nada', async () => {
+    await startDances(100);
+    const change = controller.changeSong(danceTracks);
+    controller.skipBlock();
+    await change;
+    expect(sounding()).toMatch(/^chaChaCha/);
+    controller.finish();
+    controller.dismiss();
+    await start();
+    controller.skipBlock();
+    controller.skipBlock();
+    await controller.changeSong(tracks);
+    expect(sounding()).toBe('final');
+  });
+
+  it('sin otra canción, sigue la que está', async () => {
+    await start();
+    play(10);
+    await controller.changeSong(tracks);
+    expect(sounding()).toBe('calor');
+    expect(audio.currentTime).toBe(10);
+  });
+});
+
 describe('tiempo de lo salteado', () => {
   it('se suma al próximo ritmo, que empieza en el acto y tiene canciones para llenarlo', async () => {
     await startDances(300);
