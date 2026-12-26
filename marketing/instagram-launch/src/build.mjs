@@ -47,11 +47,18 @@ const icon = (body, size = 44) =>
 const SHARE = icon('<path d="M12 15V3M8 6.5 12 2.8l4 3.7M8 10H5.5v11h13V10H16"/>');
 const PLUS = icon('<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/>');
 const INSTALL = icon('<path d="M13 3.5H7.5v17h9V15M12 17.6h.01M17 3.5v7.5M13.8 8l3.2 3.2L20.2 8"/>');
-const dots = (vertical) => icon([5, 12, 19].map((n) => `<circle cx="${vertical ? 12 : n}" cy="${vertical ? n : 12}" r="1.7" fill="currentColor" stroke="none"/>`).join(''), 46);
+const LINES = icon('<path d="M5 7h14M5 12h14M5 17h14"/>', 42);
+const DOTS = icon([5, 12, 19].map((y) => `<circle cx="12" cy="${y}" r="1.7" fill="currentColor" stroke="none"/>`).join(''), 46);
 
 const URL_TEXT = 'finalround.pages.dev';
 const address = `<div class="bar"><span class="url">${URL_TEXT}</span></div>`;
-const addressMenu = (vertical) => `<div class="bar"><span class="url dim">${URL_TEXT}</span><span class="tap round">${dots(vertical)}</span></div>`;
+/** Safari tiene el menú a la izquierda (tres líneas); Chrome, a la derecha (tres puntos). */
+const addressMenu = (side) => {
+  const url = `<span class="url dim">${URL_TEXT}</span>`;
+  return side === 'left'
+    ? `<div class="bar left"><span class="tap round">${LINES}</span>${url}</div>`
+    : `<div class="bar">${url}<span class="tap round">${DOTS}</span></div>`;
+};
 const menu = (rows) => `<div class="menu">${rows.join('')}</div>`;
 const item = (glyph, label) => `<div class="tap item">${glyph}<span>${label}</span></div>`;
 /** Otras opciones del menú: solo se insinúan, para no inventar la interfaz del sistema. */
@@ -67,9 +74,9 @@ const SLIDES = [
     ${phone('inicio', { x: 596, y: 116, w: 560 })}
     <div class="brand"><img src="${new URL('icons/dancer-512.png', PUBLIC)}">FinalRound</div>
     <div class="pitch">
-      <h1>Entrená<br>como si<br>fuera<br>la final.</h1>
-      <p>La app para bailarines de Ballroom: tu música, tus entrenamientos y tus finales, en un solo lugar.</p>
-      <div class="free">Gratis en iPhone y&nbsp;Android</div>
+      <h1>Una nueva<br>forma de<br>entrenar<br>Ballroom.</h1>
+      <p>Organizá tu música, programá tus entrenamientos, simulá finales y mirá tus estadísticas. Todo en una sola app.</p>
+      <div class="free">Gratis para iPhone y Android</div>
     </div>`],
   ['02-music-library', 'feature', `
     ${head('Tu música, organizada.', 'Importá tus canciones y creá tus playlists. Reproducí y controlá la velocidad de tu música desde un solo lugar.')}
@@ -90,7 +97,7 @@ const SLIDES = [
     ${head('Instalar en iPhone', '')}
     ${steps([
       [`Entrá en <b>${URL_TEXT}</b> desde Safari.`, address],
-      ['Tocá los tres puntos, al lado de la dirección.', addressMenu(false)],
+      ['Tocá las tres líneas, a la izquierda de la dirección.', addressMenu('left')],
       ['Tocá <b>Compartir</b>.', menu([item(SHARE, 'Compartir'), ghost(210)])],
       ['Bajá y elegí <b>Agregar a inicio</b>.', menu([ghost(250), item(PLUS, 'Agregar a inicio')])],
     ])}
@@ -99,7 +106,7 @@ const SLIDES = [
     ${head('Instalar en Android', '')}
     ${steps([
       [`Entrá en <b>${URL_TEXT}</b> desde Chrome.`, address],
-      ['Abrí el menú del navegador.', addressMenu(true)],
+      ['Abrí el menú del navegador.', addressMenu('right')],
       ['Elegí <b>Instalar app</b> o <b>Agregar a la</b> <b>pantalla principal</b>.', menu([ghost(230), item(INSTALL, 'Instalar app'), ghost(170)])],
     ])}
     ${done('Listo. Nos vemos en la pista.')}`],
@@ -122,10 +129,10 @@ header h1{font-size:92px;line-height:.98}
 header p{font-size:33px;line-height:1.38;margin:22px auto 0;max-width:880px;text-wrap:balance}
 .brand{position:absolute;left:72px;top:76px;display:flex;align-items:center;gap:20px;font:800 54px Sofia;letter-spacing:-.01em}
 .brand img{width:84px}
-.pitch{position:absolute;left:72px;top:276px;width:500px}
-.pitch h1{font-size:146px;line-height:.92}
+.pitch{position:absolute;left:72px;top:268px;width:500px}
+.pitch h1{font-size:126px;line-height:.94;white-space:nowrap}
 .pitch p{font-size:34px;line-height:1.4;margin-top:40px;width:470px}
-.free{display:inline-block;margin-top:44px;padding:24px 32px;border-radius:18px;background:#0e1633;color:#f3f5ff;font-size:32px;font-weight:600;white-space:nowrap}
+.free{display:inline-block;margin-top:44px;padding:24px 28px;border-radius:18px;background:#0e1633;color:#f3f5ff;font-size:31px;font-weight:600;white-space:nowrap}
 .install header h1{font-size:112px}
 ol{position:absolute;left:72px;right:72px;top:232px;list-style:none;padding:0;display:grid;gap:22px}
 li{display:grid;grid-template-columns:74px 384px 1fr;align-items:center;height:212px;padding:0 34px 0 38px;border-radius:36px;background:rgb(255 255 255/.86)}
@@ -136,6 +143,7 @@ li b,.one{white-space:nowrap}
 .one{font-size:90px}
 .cover .ribbon path[stroke]{opacity:.4}
 .bar{display:flex;align-items:center;gap:14px;height:92px;padding:0 12px 0 32px;border-radius:46px;background:#dfe6f5}
+.bar.left{padding:0 24px 0 12px;gap:22px}
 .url{flex:1;font-size:31px;font-weight:500;white-space:nowrap}
 .dim{font-size:26px;color:#66739f}
 .tap{background:#0e1633;color:#fff}
