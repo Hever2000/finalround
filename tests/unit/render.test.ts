@@ -9,7 +9,7 @@ import { clearAbandonedRenders } from '@/core/render';
 import { fadeGain, toPcm16 } from '@/core/render/pcm';
 import { RENDER_SAMPLE_RATE, estimateBytes, renderSimulation, type RenderDeps, type RenderRequest, type RenderedSimulation } from '@/core/render/renderSimulation';
 import { applyDurationToAll, createSetup, type RestSound, type SimulationSetup } from '@/domain/simulation';
-import { makeTrack } from '../helpers/tracks';
+import { makeTrack, marksAround } from '../helpers/tracks';
 
 beforeEach(async () => {
   await Promise.all(db.tables.map((table) => table.clear()));
@@ -83,6 +83,7 @@ describe('render', () => {
     },
     createConverter: () => ({ convert: async (request) => toPcm16(request), close: () => void (closed += 1) }),
     availableBytes: async () => null,
+    findHighlights: async () => null,
     ...overrides,
   });
   const request = (ids: string[], restSec: number, fadeSec = 0.1): RenderRequest => ({
@@ -130,6 +131,60 @@ describe('render', () => {
     const { timeline, blob } = await run(request(['a', 'c'], 0));
     expect(timeline.segments).toHaveLength(2);
     expect(blob.size).toBe(WAV_HEADER_BYTES + 88_200 * 4);
+  });
+
+  /** Paso Doble de 3 s con el 2.º Highlight de 0,8 a 1 s. */
+  const paso = (edit: Partial<RenderRequest['songs'][number]>): RenderRequest => {
+    const base = request(['a', 'c'], 0.25, 0.5);
+    return { ...base, songs: [{ ...base.songs[0]!, durationSec: 1.5, playsSec: 1.5, ...edit }, base.songs[1]!] };
+  };
+  const danceOf = async ({ blob, timeline }: Awaited<ReturnType<typeof run>>, dance: number) => {
+    const { startFrame, endFrame } = timeline.segments.find((segment) => segment.kind === 'dance' && segment.dance === dance)!;
+    return new Int16Array(await blob.arrayBuffer(), WAV_HEADER_BYTES).filter((_, i) => i % 2 === 0).subarray(startFrame, endFrame);
+  };
+
+  it('el Highlight suena entero y a pleno: el fade empieza en la muestra siguiente', async () => {
+    const sound = await danceOf(await run(paso({ fadeFromSec: 1 })), 0);
+    expect(sound.length).toBe(66_150);
+    expect(sound.subarray(0, 44_100).every((sample) => sample === 16384)).toBe(true);
+    expect(sound[44_600]).toBeLessThan(16384);
+    expect(sound.at(-1)).toBe(0);
+  });
+
+  it('si queda menos canción que fade, baja más rápido pero nunca antes de tiempo', async () => {
+    lengths.a = 1.2;
+    const sound = await danceOf(await run(paso({ fadeFromSec: 1 })), 0);
+    expect(sound.length).toBe(52_920);
+    expect(sound.subarray(0, 44_100).every((sample) => sample === 16384)).toBe(true);
+    expect(sound.at(-1)).toBe(0);
+    lengths.a = 1;
+    const exact = await danceOf(await run(paso({ fadeFromSec: 1 })), 0);
+    expect(exact.every((sample) => sample === 16384)).toBe(true);
+  });
+
+  it('una canción sin analizar se resuelve al preparar, y las demás no cambian', async () => {
+    lengths.a = 12;
+    const findHighlights = vi.fn(async () => marksAround(2));
+    const render = await run(paso({ pendingHighlight: 1 }), { findHighlights });
+    expect(findHighlights.mock.calls).toEqual([['a']]);
+    // Highlight hasta 1 s, más los 5 del fade.
+    expect((await danceOf(render, 0)).length).toBe(6 * 44_100);
+    expect((await danceOf(render, 1)).length).toBe(44_100);
+  });
+
+  it('si no se reconocen, o el análisis falla, termina como estaba pedido', async () => {
+    for (const findHighlights of [async () => null, async () => Promise.reject(new Error('worker'))]) {
+      const sound = await danceOf(await run(paso({ pendingHighlight: 2 }), { findHighlights }), 0);
+      expect(sound.length).toBe(66_150);
+      expect(sound.at(-1)).toBe(0);
+    }
+  });
+
+  it('se puede cancelar mientras se analiza', async () => {
+    const abort = new AbortController();
+    const rendering = run(paso({ pendingHighlight: 2 }), { findHighlights: () => new Promise(() => undefined) }, abort.signal);
+    setTimeout(() => abort.abort(), 0);
+    await expect(rendering).rejects.toMatchObject({ name: 'AbortError' });
   });
 
   const withSound = (restSec: number, restSound: RestSound): RenderRequest => ({ ...request(['a', 'b', 'c'], restSec), restSound });

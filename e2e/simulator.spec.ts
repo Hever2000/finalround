@@ -18,14 +18,17 @@ test.afterEach(() => {
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 
-/** Formatos distintos a propósito: mono y estéreo, cuatro frecuencias de muestreo y un MP3 de 3 s. */
+/**
+ * Formatos distintos a propósito: mono y estéreo, cuatro frecuencias de muestreo y un MP3 de 3 s.
+ * El Paso Doble dura 5 s: sin Highlights reconocibles, suena entero.
+ */
 async function seedLatin(page: Page) {
   await page.goto('/library');
   const songs = [
     { dance: 'Cha-Cha-Cha', file: wav('Tema cha.wav', 12, 300, 8000) },
     { dance: 'Samba', file: wav('Tema samba.wav', 12, 400, 44_100, 2) },
     { dance: 'Rumba', file: wav('Tema rumba.wav', 12, 500, 48_000, 2) },
-    { dance: 'Paso Doble', file: wav('Tema paso.wav', 12, 600, 22_050) },
+    { dance: 'Paso Doble', file: wav('Tema paso.wav', 5, 600, 22_050) },
     { dance: 'Jive', file: mp3() },
   ];
   for (const { dance, file } of songs) {
@@ -119,13 +122,13 @@ test('final completa: audio exacto, descansos mudos, canción corta y limpieza a
     ...starts.slice(0, 4).map((at): [number, number] => [at + 5, at + 7]),
     // El tema siguiente empieza justo en el límite.
     ...starts.slice(1, 4).map((at): [number, number] => [at, at + 0.01]),
-    // Última muestra de cada baile.
-    ...starts.slice(0, 4).map((at): [number, number] => [at + 5 - edge, at + 5]),
+    // Última muestra de los bailes que terminan con fade; el Paso Doble termina solo.
+    ...starts.slice(0, 3).map((at): [number, number] => [at + 5 - edge, at + 5]),
     // El fade fijo de 5 s ocupa todo el primer baile.
     [0, 0.5], [2.5, 3], [3, 3.5], [3.5, 4], [4, 4.5], [4.5, 5],
   ]);
   const [songs, rests, onsets, lastSamples, fade] = [
-    windows.slice(0, 5), windows.slice(5, 9), windows.slice(9, 12), windows.slice(12, 16), windows.slice(16),
+    windows.slice(0, 5), windows.slice(5, 9), windows.slice(9, 12), windows.slice(12, 15), windows.slice(15),
   ];
   expect(channelCount).toBe(2);
   expect(bytes).toBe(44 + frames * 4);

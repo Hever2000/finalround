@@ -21,6 +21,8 @@ Elegí Latin o Standard, una canción por baile (a mano o al azar), la duración
 
 En el descanso podés dejar silencio, aplausos o una canción tuya. Cada baile termina con un fade-out de 5 s.
 
+El Paso Doble no usa duración: al tocarlo elegís si termina con el 1.º, 2.º o 3.º Highlight. Vale para todas las canciones de Paso Doble de esa final. La app los busca sola en cada canción, en tu dispositivo, y el fade empieza recién cuando el Highlight terminó. Si no los reconoce con certeza, lo avisa y el baile termina a los 1:30.
+
 Al iniciar, la app prepara un único audio con toda la final. Por eso hay una espera breve y hace falta espacio libre temporal: unos 100 MB para cinco bailes de 1:30 con descansos de 10 s. Se borra al terminar.
 
 ## Rutinas de entrenamiento

@@ -1,5 +1,6 @@
 import type { TempoRange } from '@/domain/tempo';
 import type { TempoEstimate } from '@/domain/tempoEstimate';
+import { ANALYSIS_RATE, decodeMono } from '../audio/decodeMono';
 import { detectFormat, probeDuration } from '../import';
 import { MIN_ANALYSIS_SEC } from './detect';
 import { createTempoWorker } from './tempoWorker';
@@ -11,29 +12,8 @@ export type FileOutcome = { kind: 'estimate'; estimate: TempoEstimate } | { kind
 /** `null` mientras decodifica: el navegador no informa ese avance. */
 export type FileProgress = { done: number; total: number } | null;
 
-const ANALYSIS_RATE = 22_050;
 /** Un audio más largo ocuparía demasiada memoria al decodificarlo en un teléfono. */
 export const MAX_ANALYSIS_SEC = 15 * 60;
-
-/** La decodificación no se puede interrumpir: la siguiente espera, para no tener dos canciones en memoria. */
-let decoding: Promise<unknown> = Promise.resolve();
-
-async function decodeMono(blob: Blob, signal: AbortSignal): Promise<Float32Array<ArrayBuffer>> {
-  const run = decoding.then(async () => {
-    signal.throwIfAborted();
-    const audio = await new OfflineAudioContext(1, 1, ANALYSIS_RATE).decodeAudioData(await blob.arrayBuffer());
-    const mono = audio.getChannelData(0).slice();
-    for (let channel = 1; channel < audio.numberOfChannels; channel += 1) {
-      const samples = audio.getChannelData(channel);
-      for (let i = 0; i < mono.length; i += 1) mono[i]! += samples[i]!;
-    }
-    // Dividir por la cantidad de canales no cambia el tempo, pero mantiene el rango.
-    if (audio.numberOfChannels > 1) for (let i = 0; i < mono.length; i += 1) mono[i]! /= audio.numberOfChannels;
-    return mono;
-  });
-  decoding = run.catch(() => undefined);
-  return run;
-}
 
 function analyzeInWorker(
   samples: Float32Array<ArrayBuffer>,

@@ -1,5 +1,6 @@
 import { moveInArray } from './collection';
 import type { DanceId, Discipline } from './dances';
+import { DEFAULT_HIGHLIGHT, endsAtHighlight, needsAnalysis, type HighlightMarks, type HighlightNumber } from './highlights';
 import { tracksOfDance } from './library';
 import { SILENCE, type RestSound } from './restSound';
 import type { Track } from './track';
@@ -9,6 +10,7 @@ export { isRestTrackMissing, type RestSound } from './restSound';
 export interface SimulationSlot {
   danceId: DanceId;
   trackId: string | null;
+  /** En un Paso Doble no se usa: termina con el Highlight elegido. */
   durationSec: number;
 }
 
@@ -18,10 +20,12 @@ export interface SimulationSetup {
   slots: SimulationSlot[];
   restSec: number;
   restSound: RestSound;
+  /** Con cuál termina el Paso Doble, sea cual sea la canción. */
+  highlight: HighlightNumber;
 }
 
 /** Como se guardaba hasta la 0.1: con fade a elección y descansos siempre mudos. */
-export type LegacySetup = Omit<SimulationSetup, 'restSound'> & { fadeSec?: number };
+export type LegacySetup = Omit<SimulationSetup, 'restSound' | 'highlight'> & { fadeSec?: number };
 
 /** Lo que se está configurando, sin guardar con nombre. Cada disciplina conserva el suyo. */
 export interface SimulationDrafts {
@@ -47,6 +51,11 @@ export const REST_LIMITS: Limits = { min: 0, max: 600 };
 export const DEFAULT_DURATION_SEC = 90;
 /** Igual para todas las finales: la música nunca se corta en seco. */
 export const FADE_SEC = 5;
+/**
+ * Un Paso Doble sin Highlights reconocidos termina por tiempo, como cualquier
+ * baile: es el mínimo del reglamento, y nunca una marca inventada.
+ */
+export const UNKNOWN_HIGHLIGHT_SEC = 90;
 export const DEFAULT_REST_SEC = 10;
 
 /** Orden de una final. No es el de la biblioteca: acá Latin empieza con Cha-Cha-Cha. */
@@ -65,11 +74,17 @@ export function createSetup(discipline: Discipline): SimulationSetup {
     slots: FINAL_ORDER[discipline].map((danceId) => ({ danceId, trackId: null, durationSec: DEFAULT_DURATION_SEC })),
     restSec: DEFAULT_REST_SEC,
     restSound: SILENCE,
+    highlight: DEFAULT_HIGHLIGHT,
   };
 }
 
 export function upgradeSetup({ discipline, slots, restSec }: LegacySetup): SimulationSetup {
-  return { discipline, slots, restSec, restSound: SILENCE };
+  return withHighlight({ discipline, slots, restSec, restSound: SILENCE });
+}
+
+/** Lo guardado antes de que el Paso Doble terminara con un Highlight no dice con cuál. */
+export function withHighlight(setup: Omit<SimulationSetup, 'highlight'> & { highlight?: HighlightNumber }): SimulationSetup {
+  return { ...setup, highlight: setup.highlight ?? DEFAULT_HIGHLIGHT };
 }
 
 /** El descanso por defecto hasta la 0.1. */
@@ -91,7 +106,7 @@ export function editSlot(setup: SimulationSetup, danceId: DanceId, edit: Partial
 }
 
 export function applyDurationToAll(setup: SimulationSetup, durationSec: number): SimulationSetup {
-  return { ...setup, slots: setup.slots.map((slot) => ({ ...slot, durationSec })) };
+  return { ...setup, slots: setup.slots.map((slot) => (endsAtHighlight(slot.danceId) ? slot : { ...slot, durationSec })) };
 }
 
 export function moveSlot(setup: SimulationSetup, from: number, to: number): SimulationSetup {
@@ -117,7 +132,10 @@ export function pickRandomTrack(
   random: Random = Math.random,
   currentId: string | null = null,
 ): Track | null {
-  const candidates = tracksOfDance(tracks, danceId);
+  const all = tracksOfDance(tracks, danceId);
+  // Si hay con qué, no se sortea un Paso Doble al que no se le reconocen los Highlights.
+  const clear = all.filter(({ highlights }) => highlights?.status !== 'unclear');
+  const candidates = clear.length > 0 ? clear : all;
   // Volver a sortear debe cambiar la canción, si hay con qué.
   const others = candidates.filter((track) => track.id !== currentId);
   const pool = others.length > 0 ? others : candidates;
@@ -134,39 +152,77 @@ export function randomizeSlots(setup: SimulationSetup, tracks: readonly Track[],
   };
 }
 
-export interface ResolvedSlot extends SimulationSlot {
+/** Cuánto suena un baile y desde dónde baja. */
+export interface SongEnding {
+  /** Hasta dónde se graba, si la canción alcanza. */
+  durationSec: number;
+  /** Dónde empieza el fade. Si no está, el fade termina junto con el baile. */
+  fadeFromSec?: number;
+}
+
+/** El fade va después del Highlight, nunca encima. */
+export function endAfterHighlight(marks: HighlightMarks, highlight: HighlightNumber): SongEnding {
+  const { endSec } = marks[highlight - 1]!;
+  return { durationSec: endSec + FADE_SEC, fadeFromSec: endSec };
+}
+
+/** `pending`: todavía no se analizó; se resuelve al preparar la final. */
+export type HighlightStatus = 'found' | 'unclear' | 'pending';
+
+export interface ResolvedSlot extends SimulationSlot, SongEnding {
   track: Track | null;
   /** Se había elegido una canción que se eliminó o cambió de baile. */
   missing: boolean;
   /** La canción es más corta que el baile: el baile termina con ella. */
   short: boolean;
   playsSec: number;
+  /** Solo en un Paso Doble con canción. */
+  highlightStatus: HighlightStatus | null;
 }
 
 /** Diferencias menores vienen del redondeo de la duración informada. */
 const SHORT_TOLERANCE_SEC = 0.05;
 
+function highlightStatus({ highlights }: Track): HighlightStatus {
+  if (highlights?.status === 'found') return 'found';
+  return needsAnalysis(highlights) ? 'pending' : 'unclear';
+}
+
+function resolveEnding({ danceId, durationSec }: SimulationSlot, track: Track | null, highlight: HighlightNumber): SongEnding {
+  if (!endsAtHighlight(danceId)) return { durationSec };
+  if (track?.highlights?.status === 'found') return endAfterHighlight(track.highlights.marks, highlight);
+  // Más corta que eso, la canción termina sola: un fade podría caer sobre su último Highlight.
+  const whole = track !== null && track.durationSec <= UNKNOWN_HIGHLIGHT_SEC;
+  return { durationSec: UNKNOWN_HIGHLIGHT_SEC, ...(whole && { fadeFromSec: track.durationSec }) };
+}
+
 export function resolveSlots(setup: SimulationSetup, tracks: readonly Track[]): ResolvedSlot[] {
   return setup.slots.map((slot) => {
     const track = tracks.find(({ id, danceId }) => id === slot.trackId && danceId === slot.danceId) ?? null;
-    const short = track !== null && track.durationSec < slot.durationSec - SHORT_TOLERANCE_SEC;
+    const ending = resolveEnding(slot, track, setup.highlight);
+    const status = track && endsAtHighlight(slot.danceId) ? highlightStatus(track) : null;
+    const ends = track !== null && track.durationSec < ending.durationSec - SHORT_TOLERANCE_SEC;
     return {
       ...slot,
+      ...ending,
       track,
       missing: slot.trackId !== null && track === null,
-      short,
-      playsSec: short ? track.durationSec : slot.durationSec,
+      // Que se termine durante el fade, con el Highlight ya completo, no es quedarse corta.
+      short: ends && status !== 'found',
+      playsSec: ends ? track.durationSec : ending.durationSec,
+      highlightStatus: status,
     };
   });
 }
 
-export interface SimulationSong {
+export interface SimulationSong extends SongEnding {
   trackId: string;
   danceId: DanceId;
   title: string;
   artist: string;
-  durationSec: number;
   playsSec: number;
+  /** Falta analizar la canción: termina con este Highlight si se lo reconoce. */
+  pendingHighlight?: HighlightNumber;
 }
 
 /** Lo que hace falta para preparar una final. */
@@ -179,8 +235,14 @@ export interface SimulationPlan {
 
 /** Los lugares sin canción quedan afuera: antes de empezar hay que ver que no falte ninguno. */
 export function planSimulation(setup: SimulationSetup, tracks: readonly Track[]): SimulationPlan {
-  const songs = resolveSlots(setup, tracks).flatMap(({ track, danceId, durationSec, playsSec }) =>
-    track ? [{ trackId: track.id, danceId, title: track.title, artist: track.artist, durationSec, playsSec }] : [],
+  const songs = resolveSlots(setup, tracks).flatMap(({ track, danceId, durationSec, playsSec, fadeFromSec, highlightStatus: status }) =>
+    track
+      ? [{
+          trackId: track.id, danceId, title: track.title, artist: track.artist, durationSec, playsSec,
+          ...(fadeFromSec !== undefined && { fadeFromSec }),
+          ...(status === 'pending' && { pendingHighlight: setup.highlight }),
+        }]
+      : [],
   );
   return { songs, fadeSec: FADE_SEC, restSec: setup.restSec, restSound: setup.restSound };
 }

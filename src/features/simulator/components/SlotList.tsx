@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DanceId } from '@/domain/dances';
+import { endsAtHighlight, type HighlightNumber } from '@/domain/highlights';
 import { formatTime } from '@/domain/format';
 import { tracksOfDance } from '@/domain/library';
 import {
@@ -52,6 +53,7 @@ export function SlotList({ setup, slots, tracks }: SlotListProps) {
         {({ slot }, handle) => (
           <SlotRow
             slot={slot}
+            highlight={endsAtHighlight(slot.danceId) ? setup.highlight : null}
             handle={handle}
             hasTracks={tracksOfDance(tracks, slot.danceId).length > 0}
             onOpen={() => setOpenDance(slot.danceId)}
@@ -77,13 +79,15 @@ export function SlotList({ setup, slots, tracks }: SlotListProps) {
 
 interface SlotRowProps {
   slot: ResolvedSlot;
+  /** Con cuál termina. `null`: termina por duración. */
+  highlight: HighlightNumber | null;
   handle: ReactNode;
   hasTracks: boolean;
   onOpen: () => void;
   onRandom: () => void;
 }
 
-function SlotRow({ slot, handle, hasTracks, onOpen, onRandom }: SlotRowProps) {
+function SlotRow({ slot, highlight, handle, hasTracks, onOpen, onRandom }: SlotRowProps) {
   const { t } = useTranslation();
   const dance = t(`dances.${slot.danceId}`);
   const detail = !hasTracks
@@ -91,6 +95,15 @@ function SlotRow({ slot, handle, hasTracks, onOpen, onRandom }: SlotRowProps) {
     : slot.track
       ? slot.track.title
       : t(slot.missing ? 'simulator.missingSong' : 'simulator.chooseSong');
+  const unclear = slot.highlightStatus === 'unclear';
+  const highlightText =
+    highlight === null
+      ? null
+      : unclear
+        ? t('simulator.highlightUnclear', { time: formatTime(Math.round(slot.playsSec)) })
+        : slot.highlightStatus === 'pending'
+          ? t('simulator.highlightPending')
+          : t('simulator.highlightEnding', { order: t(`simulator.highlightOrder.${highlight}`) });
   return (
     <div className="flex items-center" data-testid={`slot-${slot.danceId}`}>
       {handle}
@@ -104,11 +117,12 @@ function SlotRow({ slot, handle, hasTracks, onOpen, onRandom }: SlotRowProps) {
         <span className="min-w-0 flex-1">
           <span className="block truncate font-display text-lg leading-tight font-bold">{dance}</span>
           <span className={`block text-sm ${slot.missing ? 'text-danger' : 'truncate text-muted'}`}>{detail}</span>
-          {slot.short && (
+          {highlightText && <span className={`block text-sm ${unclear ? 'text-danger' : 'text-muted'}`}>{highlightText}</span>}
+          {slot.short && highlight === null && (
             <span className="block text-sm text-danger">{t('simulator.shortSong', { time: formatTime(slot.playsSec) })}</span>
           )}
         </span>
-        <span className="tabular text-sm font-semibold">{formatTime(slot.durationSec)}</span>
+        <span className="tabular text-sm font-semibold">{formatTime(highlight === null ? slot.durationSec : Math.round(slot.playsSec))}</span>
       </button>
       {hasTracks ? (
         <IconButton label={t('simulator.randomOne', { dance })} className="text-muted" onClick={onRandom}>

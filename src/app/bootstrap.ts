@@ -1,6 +1,7 @@
 import { onBackupRestored } from '@/core/backup';
 import { scanCovers } from '@/core/covers';
 import { onCoversChanged, onTracksAdded, onTracksDeleted, onTracksEdited } from '@/core/db';
+import { scanHighlights } from '@/core/highlights';
 import { initI18n } from '@/core/i18n';
 import { practice } from '@/core/practice';
 import { clearAbandonedRenders } from '@/core/render';
@@ -34,11 +35,17 @@ export async function bootstrap(): Promise<boolean> {
   onTracksEdited((ids) => void player.refreshTracks(ids));
   onCoversChanged((ids) => void player.refreshTracks(ids));
   onTracksAdded(scanCovers);
+  // También al cambiarle el baile: recién ahí se sabe que es un Paso Doble.
+  onTracksAdded(scanHighlights);
+  onTracksEdited(scanHighlights);
   onBackupRestored(() => {
     void reloadSettings().catch(() => undefined);
     void initProfile();
   });
-  if (storageReady) scanCovers();
+  if (storageReady) {
+    scanCovers();
+    scanHighlights();
+  }
   // Al ocultarse, iOS puede cerrar la app sin más avisos.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') save();

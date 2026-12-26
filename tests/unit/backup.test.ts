@@ -9,7 +9,7 @@ import { addTrack, createCollection, db, getAudioBlob, loadProfile, loadSettings
 import { SCHEMA_VERSION } from '@/domain/backup';
 import { createSetup } from '@/domain/simulation';
 import type { Workout } from '@/domain/workout';
-import { makeTrack } from '../helpers/tracks';
+import { makeTrack, withMarks } from '../helpers/tracks';
 
 const clear = () => Promise.all(db.tables.map((table) => table.clear()));
 const read = () => Promise.all([db.tracks, db.collections, db.simulations, db.routines, db.workouts].map((table) => table.toArray()));
@@ -117,6 +117,28 @@ describe('guardar el archivo en iPhone', () => {
 });
 
 describe('copia de seguridad', () => {
+  it('conserva el Highlight elegido, pero vuelve a buscar los de cada canción', async () => {
+    await addTrack(withMarks(makeTrack({ id: 'p', danceId: 'pasoDoble', fingerprint: 'fp' }), 80), audio('paso'), null);
+    await db.simulations.add({ id: 's', name: 'Final', setup: { ...createSetup('latin'), highlight: 3 }, createdAt: 1, updatedAt: 1 });
+    const [file] = (await createBackup()) as [File];
+    await clear();
+    await restoreBackup([file]);
+    expect((await db.simulations.get('s'))?.setup.highlight).toBe(3);
+    expect((await db.tracks.toArray())[0]).not.toHaveProperty('highlights');
+  });
+
+  it('acepta una copia de la versión anterior, con el 2.º Highlight', async () => {
+    await seed();
+    const [file] = (await createBackup()) as [File];
+    const old = await withManifest(file, (manifest) => {
+      manifest.schemaVersion = 6;
+      delete manifest.simulations[0].setup.highlight;
+    });
+    await clear();
+    expect(await restoreBackup([old])).toMatchObject({ added: 2 });
+    expect((await db.simulations.get('s'))?.setup).toMatchObject({ highlight: 2, restSound: { kind: 'track' } });
+  });
+
   it('después de perder todo, devuelve la música y la configuración', async () => {
     await seed();
     const before = await read();
