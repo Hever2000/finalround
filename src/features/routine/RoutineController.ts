@@ -18,7 +18,9 @@ import {
   carryOver,
   cutSong,
   firstItemOf,
+  insertSong,
   nextBlockItem,
+  otherSong,
   planRun,
   planUpcoming,
   replaceUpcoming,
@@ -156,6 +158,8 @@ export class RoutineController {
   /** Se terminó la música antes que el tiempo: espera al reajuste. */
   private waiting: { autoplay: boolean } | null = null;
   private closing = false;
+  /** El último cambio de canción pedido: si llega otro, el anterior ya no vale. */
+  private songRequest: object | null = null;
   private announced = '';
   private readonly setAwake = awakeSwitch(() => this.deps.keepScreenAwake());
 
@@ -272,6 +276,54 @@ export class RoutineController {
     this.enterBlock();
     if (first === itemIndex) this.session?.seek(0);
     else this.playItem(first, playing);
+  }
+
+  /**
+   * Cambia la canción sin tocar el tiempo de la actividad: lo que sigue se
+   * reajusta solo. Sin `trackId`, elige otra al azar. La actual suena hasta que
+   * la nueva está leída; en pausa, sigue en pausa.
+   *
+   * `tracks`: la biblioteca de ahora, que pudo cambiar desde que empezó.
+   */
+  async changeSong(tracks: readonly Track[], trackId?: string): Promise<void> {
+    const item = this.currentItem();
+    if (this.state.phase !== 'running' || item?.kind !== 'song') return;
+    const request = {};
+    this.songRequest = request;
+    this.tracks = tracks;
+    // Elegirla a mano es darle otra oportunidad.
+    if (trackId) this.unusable.delete(trackId);
+    for (;;) {
+      const { run, itemIndex } = this.state;
+      const track = trackId ? tracks.find(({ id }) => id === trackId) : otherSong(run, itemIndex, this.usableTracks(), this.deps.random);
+      if (!track) return;
+      const blob = this.originals.get(track.id) ?? (await this.deps.getBlob(track.id).catch(() => null));
+      // Mientras se leía pudo terminar la actividad, o la rutina.
+      if (this.songRequest !== request || this.state.phase !== 'running' || this.currentItem()?.block !== item.block) return;
+      if (blob) {
+        this.originals.set(track.id, blob);
+        this.playInserted(track, blob);
+        return;
+      }
+      this.unusable.add(track.id);
+      if (trackId) {
+        this.store.setState({ skipped: insertSong(run, itemIndex, track).item });
+        return;
+      }
+    }
+  }
+
+  private playInserted(track: Track, blob: Blob): void {
+    const { run: previous, itemIndex, playing } = this.state;
+    const autoplay = this.waiting?.autoplay ?? playing;
+    const { run, item } = insertSong(previous, itemIndex, track);
+    this.cancelAdjust();
+    this.waiting = null;
+    this.settledGap = 0;
+    this.blobs.set(item, blob);
+    this.store.setState({ run, skipped: null });
+    previous.items.forEach((old) => this.dropUnused(old));
+    this.playItem(itemIndex + 1, autoplay);
   }
 
   dismissSkipped(): void {
@@ -747,6 +799,7 @@ export class RoutineController {
     this.abort?.abort();
     this.abort = null;
     this.closing = true;
+    this.songRequest = null;
     this.cancelAdjust();
     this.cancelRateTimer();
     this.stopTicker();

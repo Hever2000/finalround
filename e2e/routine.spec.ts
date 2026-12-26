@@ -490,9 +490,27 @@ test('velocidad, pausa con el reloj en marcha y traspaso del tiempo salteado, co
   await button(page, 'Reanudar').click();
   await expectAdvancing(page);
 
+  // Cambiar de canción no toca el tiempo: ni al azar ni a mano.
+  const title = () => page.evaluate(() => navigator.mediaSession.metadata?.title);
+  const first = await title();
+  await button(page, 'Otra al azar').click();
+  await expect.poll(title).not.toBe(first);
+  await expectAdvancing(page);
+  await button(page, 'Elegir canción').click();
+  await expect(dialog(page).getByRole('button', { pressed: true })).toContainText((await title())!);
+  // Solo las de Samba.
+  await expect(dialog(page).getByRole('listitem')).toHaveCount(2);
+  await dialog(page).getByRole('button', { name: new RegExp(first!) }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(title).toBe(first);
+  await expectAdvancing(page);
+  await expect(page.getByTestId('remaining')).toHaveText(/^3:[012]\d$/);
+  expect(await rate()).toBe(0.95);
+
   await button(page, 'Saltar a la próxima actividad').click();
   await expect(heading(page)).toHaveText('Rumba');
-  await expect(page.getByTestId('remaining')).toHaveText(/^10:[45]\d$/);
+  await expect(button(page, 'Otra al azar')).toBeDisabled();
+  await expect(page.getByTestId('remaining')).toHaveText(/^10:[345]\d$/);
   await expectAdvancing(page);
   expect(await rate()).toBe(1);
   await expect(page.getByRole('progressbar', { name: /./ }).first()).toHaveAttribute('aria-valuemax', '900');

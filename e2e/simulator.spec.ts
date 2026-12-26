@@ -198,11 +198,11 @@ test('pausar, saltar, volver, navegar y cancelar; la biblioteca recupera su velo
   await expectAdvancing(page);
   await bar.getByRole('link').click();
 
-  await button(page, 'Cancelar simulación').click();
+  await button(page, 'Terminar final').click();
   await button(page, 'Seguir bailando').click();
   await expect(page.getByTestId('remaining')).toBeVisible();
-  await button(page, 'Cancelar simulación').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar simulación' }).click();
+  await button(page, 'Terminar final').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Terminar final' }).click();
   await expect(heading(page)).toHaveText('Finales');
   await expect.poll(() => tempParts(page)).toBe(0);
   await expect(page.getByRole('region', { name: 'Reproductor' })).toContainText('Tema samba');
@@ -284,8 +284,8 @@ test('sonido del descanso: aplausos, una canción propia sin baile y una que se 
   expect(tail!.peak).toBeLessThan(first!.peak / 3);
   expect(last!.peak).toBe(0);
   expect(Math.abs(next!.frequency - 400)).toBeLessThan(3);
-  await button(page, 'Cancelar simulación').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar simulación' }).click();
+  await button(page, 'Terminar final').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Terminar final' }).click();
 
   // Importar desde el mismo panel, sin baile: al terminar ya se puede elegir.
   await sound.click();
@@ -299,8 +299,8 @@ test('sonido del descanso: aplausos, una canción propia sin baile y una que se 
   expect(Math.abs(own.windows[0]!.frequency - 700)).toBeLessThan(5);
   expect(own.windows[1]!.peak).toBe(0);
   expect(Math.abs(own.windows[2]!.frequency - 700)).toBeLessThan(5);
-  await button(page, 'Cancelar simulación').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar simulación' }).click();
+  await button(page, 'Terminar final').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Terminar final' }).click();
 
   // Si se elimina, lo avisa y la final se prepara igual, en silencio.
   await page.getByRole('link', { name: 'Mi música' }).click();
@@ -313,8 +313,8 @@ test('sonido del descanso: aplausos, una canción propia sin baile y una que se 
   await start(page);
   await expect(page.getByText(/No se pudo leer el sonido del descanso/)).toBeVisible();
   expect((await analyze(page, [[5, 9]])).windows[0]!.peak).toBe(0);
-  await button(page, 'Cancelar simulación').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar simulación' }).click();
+  await button(page, 'Terminar final').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Terminar final' }).click();
 
   await setTime(page, 'Descanso entre bailes', '0');
   await expect(sound).toHaveCount(0);

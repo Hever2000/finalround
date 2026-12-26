@@ -67,7 +67,7 @@ export function planRun({ blocks }: RoutinePlan, tracks: readonly Track[], rando
 }
 
 /** Las que pueden sonar en un bloque. El calentamiento conserva el orden elegido. */
-function songsFor(block: RoutineBlock | undefined, tracks: readonly Track[]): Track[] {
+export function songsFor(block: RoutineBlock | undefined, tracks: readonly Track[]): Track[] {
   if (block?.kind === 'dance') return tracksOfDance(tracks, block.danceId).filter(isPlayable);
   return block?.kind === 'warmup' ? warmupTracks(block, tracks) : [];
 }
@@ -115,6 +115,27 @@ export function replaceUpcoming(run: RoutineRun, itemIndex: number, upcoming: re
   const block = run.items[itemIndex]?.block;
   const rest = run.items.slice(itemIndex + 1).filter((item) => item.block !== block);
   return { ...run, items: [...run.items.slice(0, itemIndex + 1), ...upcoming, ...rest] };
+}
+
+/** Otra canción para la actividad actual, entre las que menos sonaron en ella. `null` si no hay otra. */
+export function otherSong(run: RoutineRun, itemIndex: number, tracks: readonly Track[], random: Random): Track | null {
+  const current = run.items[itemIndex];
+  if (current?.kind !== 'song') return null;
+  const others = songsFor(run.blocks[current.block], tracks).filter(({ id }) => id !== current.song.trackId);
+  const heard = run.items.slice(0, itemIndex).flatMap((item) => (item.kind === 'song' && item.block === current.block ? [item.song.trackId] : []));
+  const plays = (track: Track) => heard.filter((id) => id === track.id).length;
+  const least = Math.min(...others.map(plays));
+  return shuffled(others.filter((track) => plays(track) === least), random)[0] ?? null;
+}
+
+/** Pone una canción entera justo después de la actual. Si ya iba a sonar más adelante, se adelanta. */
+export function insertSong(run: RoutineRun, itemIndex: number, track: Track): { run: RoutineRun; item: SongItem } {
+  const { block } = run.items[itemIndex]!;
+  const item = toItem(block, { track, playsSec: track.durationSec, cut: false });
+  const later = run.items.slice(itemIndex + 1);
+  const planned = later.findIndex((other) => other.kind === 'song' && other.block === block && other.song.trackId === track.id);
+  const rest = planned === -1 ? later : later.toSpliced(planned, 1);
+  return { run: { ...run, items: [...run.items.slice(0, itemIndex + 1), item, ...rest] }, item };
 }
 
 /** La misma canción, hasta `seconds`. */

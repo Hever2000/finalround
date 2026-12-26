@@ -34,8 +34,9 @@ Mientras suena un ritmo o el calentamiento, el tiempo va con el reloj:
 - **Velocidad:** se cambia igual que en el reproductor. El ritmo dura lo mismo y las canciones se ajustan. Al cambiar de actividad vuelve a la normal.
 - **Pausa:** para la música, no el tiempo. Si se cumple en pausa, lo que sigue empieza solo.
 - **Saltar:** lo que faltaba se suma al próximo ritmo. Si no queda ninguno, el entrenamiento termina antes.
+- **Cambiar de canción:** «Otra al azar» pone otra del mismo ritmo, y «Elegir canción» te deja elegirla. El tiempo del ritmo no cambia.
 
-Las finales no cambian de velocidad y su pausa frena también el tiempo.
+Las finales no cambian de canción ni de velocidad, y su pausa frena también el tiempo.
 
 Al terminar, el entrenamiento queda en las estadísticas, aunque termines antes.
 

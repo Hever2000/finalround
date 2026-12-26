@@ -4,7 +4,7 @@ import { getDance } from '@/domain/dances';
 import { formatTime } from '@/domain/format';
 import { Button, IconButton } from '@/ui/Button';
 import { DanceLogo } from '@/ui/DanceLogo';
-import { NextIcon, PlayIcon, PreviousIcon } from '@/ui/icons';
+import { NextIcon, PlayIcon, PreviousIcon, StopIcon } from '@/ui/icons';
 import { SegmentedProgress } from '@/ui/SegmentedProgress';
 import { ConfirmSheet } from '@/ui/Sheet';
 import { TogglePlayback } from '@/ui/TogglePlayback';
@@ -91,7 +91,7 @@ export function RunningView() {
       </div>
       {mono && <p className="mt-4 text-sm text-muted">{t('simulator.mono')}</p>}
       {restSoundFailed && <p className="mt-4 text-sm text-muted">{t('simulator.restSoundFailed')}</p>}
-      <Button variant="plain" className="mt-6 -ml-4 text-muted" onClick={() => setConfirming(true)}>
+      <Button variant="dangerOutline" className="mt-8 w-full" icon={<StopIcon />} onClick={() => setConfirming(true)}>
         {t('simulator.cancel')}
       </Button>
       {confirming && (
