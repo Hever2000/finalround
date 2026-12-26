@@ -78,6 +78,19 @@ Latin, bailes de 1:30, descanso de 0:30 y sonido del descanso en Silencio.
 | 4.10 | Repetir con descanso de 0:10 y Aplausos, bloqueado | Se oyen en cada descanso, bajan y terminan justo antes del baile. Anotar si suenan más fuerte que la música | | | | |
 | 4.11 | Igual, con una canción tuya de espera | Suena desde el principio en cada descanso | | | | |
 
+## 4 bis. Highlights del Paso Doble
+
+Con dos o tres versiones distintas de «España Cañí» y un Paso Doble que no lo sea.
+
+| # | Pasos | Esperado | A | B | C | D |
+|---|---|---|---|---|---|---|
+| 4 bis.1 | Importar las canciones y abrir Finales. Anotar cuánto tarda en dejar de decir «Buscando» | La app no se traba ni se cierra | | | | |
+| 4 bis.2 | Hacer una final con cada Highlight (1.º, 2.º y 3.º) | Suena entero y recién después baja. Anotar canción y Highlight si no coincide | | | | |
+| 4 bis.3 | Repetir con la pantalla bloqueada desde el comienzo | Igual, y sigue solo con el próximo baile | | | | |
+| 4 bis.4 | Elegir el que no es «España Cañí» | Avisa que no se reconocen y termina a los 1:30 | | | | |
+| 4 bis.5 | Actualizar la app con Paso Dobles ya importados | Se analizan solos al abrir | | | | |
+| 4 bis.6 | Importar un Paso Doble e iniciar una final enseguida | Prepara la final y termina con el Highlight elegido | | | | |
+
 ## 4a. Rutina con la pantalla bloqueada
 
 App instalada. Rutina de 30 minutos: calentamiento de 5, dos ritmos con varias canciones cada uno y una final en el medio.

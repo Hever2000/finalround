@@ -1,7 +1,7 @@
 import { moveInArray } from './collection';
 import type { DanceId } from './dances';
 import { tracksOfDance } from './library';
-import { clampTo, editSlot, resolveSlots, setupSeconds, type Limits, type SimulationDrafts, type SimulationSetup } from './simulation';
+import { clampTo, editSlot, resolveSlots, setupSeconds, withHighlight, type Limits, type SimulationDrafts, type SimulationSetup } from './simulation';
 import type { Track } from './track';
 
 export interface WarmupBlock {
@@ -50,6 +50,12 @@ export interface RoutineDraft {
   plan: RoutinePlan;
   savedId: string | null;
 }
+
+/** Las finales guardadas antes no dicen con qué Highlight termina el Paso Doble. */
+export const withHighlights = (plan: RoutinePlan): RoutinePlan => ({
+  ...plan,
+  blocks: plan.blocks.map((block) => (block.kind === 'final' ? { ...block, setup: withHighlight(block.setup) } : block)),
+});
 
 export const TOTAL_STEP_SEC = 15 * 60;
 export const TOTAL_LIMITS: Limits = { min: TOTAL_STEP_SEC, max: 4 * 3600 };
@@ -134,6 +140,18 @@ function settle(plan: RoutinePlan, tracks: readonly Track[]): RoutinePlan {
   if (dances.length === 0) return { ...plan, customTimes: false };
   const weights = dances.map(({ durationSec }) => (plan.customTimes ? durationSec : 1));
   return withDanceTimes(plan, share(danceTime(plan, tracks), weights));
+}
+
+/**
+ * Una final puede cambiar de duración sin que nadie la toque: cuando se reconocen
+ * los Highlights de su Paso Doble. Los ritmos se ajustan para seguir ocupando el resto.
+ */
+export function refit(plan: RoutinePlan, tracks: readonly Track[]): RoutinePlan {
+  const adjustable = plan.blocks.some(isDance) && plan.blocks.some(({ kind }) => kind === 'final');
+  if (!adjustable || routineBalance(plan, tracks).spareSec === 0) return plan;
+  const settled = settle(plan, tracks);
+  // Si las finales no entran, no hay ajuste posible.
+  return isSamePlan(settled, plan) ? plan : settled;
 }
 
 /** Vuelve a los tiempos calculados. */

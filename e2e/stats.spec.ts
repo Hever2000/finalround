@@ -126,7 +126,7 @@ test('una final suma sus bailes sin los descansos, y se cuenta una vez', async (
   await page.goto('/library');
   for (const [index, name] of ['Cha-Cha-Cha', 'Samba', 'Rumba', 'Paso Doble', 'Jive'].entries()) {
     await button(page, 'Importar').click();
-    await importFiles(page, [wav(`Tema ${name}.wav`, 12, 300 + index * 60)], name);
+    await importFiles(page, [wav(`Tema ${name}.wav`, name === 'Paso Doble' ? 5 : 12, 300 + index * 60)], name);
     await closeSummary(page);
   }
   await page.goto('/simulator');

@@ -14,7 +14,7 @@ import type { Workout } from '@/domain/workout';
 import { PlayerController } from '@/features/player/PlayerController';
 import { RoutineController } from '@/features/routine/RoutineController';
 import { FakeAudio } from '../helpers/FakeAudio';
-import { makeTrack } from '../helpers/tracks';
+import { makeTrack, withMarks } from '../helpers/tracks';
 
 const settle = async () => {
   for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0));
@@ -26,7 +26,8 @@ const setup = { ...base, slots: base.slots.map((slot) => ({ ...slot, trackId: `f
 const tracks: Track[] = [
   song('calor', null),
   song('tango', 'tango'),
-  ...setup.slots.map(({ danceId }) => song(`f-${danceId}`, danceId)),
+  // El 2.º Highlight termina a los 15 s: con el fade, 20 como los demás.
+  ...setup.slots.map(({ danceId }) => (danceId === 'pasoDoble' ? withMarks(song(`f-${danceId}`, danceId), 15) : song(`f-${danceId}`, danceId))),
 ];
 
 const once = (title: string) => ({ title, plays: 1 });

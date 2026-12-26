@@ -1,8 +1,10 @@
 import { buildTimeline, type Timeline } from '@/domain/timeline';
 import { BUILTIN_SOUNDS, type BuiltinSoundId } from '@/domain/restSound';
-import { totalSeconds, type RestSound } from '@/domain/simulation';
+import type { HighlightMarks, HighlightNumber } from '@/domain/highlights';
+import { endAfterHighlight, totalSeconds, type RestSound } from '@/domain/simulation';
 import { WAV_HEADER_BYTES, wavHeader } from '../audio/wav';
 import { addRenderPart, deleteRenderParts, getAudioBlob, listRenderParts } from '../db';
+import { findHighlights } from '../highlights';
 import { createId } from '../id';
 import { availableBytes, isQuotaError } from '../storage/storage';
 import { decodeStart } from './decode';
@@ -25,6 +27,10 @@ export interface RenderSong {
   durationSec: number;
   /** Lo que se espera que suene: menos, si la canción es corta. */
   playsSec: number;
+  /** Dónde empieza el fade. Si no está, termina junto con el baile. */
+  fadeFromSec?: number;
+  /** Falta analizarla: termina con este Highlight si se lo reconoce. */
+  pendingHighlight?: HighlightNumber;
 }
 
 export interface RenderRequest {
@@ -66,6 +72,8 @@ export interface RenderedSimulation {
 export interface RenderDeps {
   getBlob(trackId: string): Promise<Blob | null>;
   getSound(id: BuiltinSoundId): Promise<Blob | null>;
+  /** `null`: no se reconocen, y la canción termina como venía pedida. */
+  findHighlights(trackId: string): Promise<HighlightMarks | null>;
   decode(blob: Blob, maxFrames: number, sampleRate: number): Promise<Float32Array<ArrayBuffer>[]>;
   createConverter(): PcmConverter;
   availableBytes(): Promise<number | null>;
@@ -74,6 +82,7 @@ export interface RenderDeps {
 const browserDeps: RenderDeps = {
   getBlob: getAudioBlob,
   getSound: getBuiltinSound,
+  findHighlights,
   decode: decodeStart,
   createConverter: createPcmConverter,
   availableBytes,
@@ -91,11 +100,12 @@ export function estimateBytes({ songs, restSec }: RenderRequest, channels: Chann
  * Un tema por vez: cinco decodificados juntos cierran la app en iOS.
  */
 export async function renderSimulation(
-  request: RenderRequest,
+  planned: RenderRequest,
   signal: AbortSignal,
   onProgress: (progress: RenderProgress) => void = () => undefined,
   deps: RenderDeps = browserDeps,
 ): Promise<RenderedSimulation> {
+  const request = await settleEndings(planned, signal, deps);
   const available = await deps.availableBytes();
   const fits = (channels: ChannelCount) =>
     available === null || available >= estimateBytes(request, channels) + SPACE_MARGIN_BYTES;
@@ -112,6 +122,26 @@ export async function renderSimulation(
     }
   }
   throw new RenderError({ kind: 'space' });
+}
+
+/** Una canción recién importada puede no estar analizada: se hace acá, y nadie tiene que esperar para tocar «Iniciar». */
+async function settleEndings(request: RenderRequest, signal: AbortSignal, deps: RenderDeps): Promise<RenderRequest> {
+  const songs: RenderSong[] = [];
+  for (const song of request.songs) {
+    const marks = song.pendingHighlight ? await abortable(signal, deps.findHighlights(song.trackId).catch(() => null)) : null;
+    if (!marks) songs.push(song);
+    else {
+      const ending = endAfterHighlight(marks, song.pendingHighlight!);
+      songs.push({ ...song, ...ending, playsSec: ending.durationSec });
+    }
+  }
+  return { ...request, songs };
+}
+
+/** Cuánto dura el fade de una canción ya decodificada, que puede terminar antes de completarlo. */
+function fadeFramesOf({ fadeFromSec }: RenderSong, frames: number, fadeSec: number): number {
+  const fade = toFrames(fadeSec);
+  return fadeFromSec === undefined ? fade : Math.max(0, Math.min(fade, frames - toFrames(fadeFromSec)));
 }
 
 async function renderWith(
@@ -137,15 +167,17 @@ async function renderWith(
     const restFrames = toFrames(request.restSec);
     const hasRestSound = request.restSound.kind !== 'silence' && restFrames > 0 && request.songs.length > 1;
     const steps = request.songs.length + (hasRestSound ? 1 : 0);
-    for (const [song, { trackId, title, durationSec }] of request.songs.entries()) {
+    for (const [song, item] of request.songs.entries()) {
+      const { trackId, title, durationSec } = item;
       const report = (fraction: number) => onProgress({ song, done: (song + fraction) / steps });
       report(0);
       const decoded = await abortable(signal, decodeSong(trackId, title, toFrames(durationSec), deps));
-      danceFrames.push(decoded[0]!.length);
+      const frames = decoded[0]!.length;
+      danceFrames.push(frames);
       report(0.6);
       const pcm = await abortable(
         signal,
-        converter.convert({ channels: decoded, outputChannels: channels, fadeFrames: toFrames(request.fadeSec) }),
+        converter.convert({ channels: decoded, outputChannels: channels, fadeFrames: fadeFramesOf(item, frames, request.fadeSec) }),
       );
       report(0.8);
       await abortable(signal, addRenderPart({ renderId, index: song, blob: new Blob([pcm]) }));

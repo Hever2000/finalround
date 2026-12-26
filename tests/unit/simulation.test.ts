@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   DURATION_LIMITS, applyDurationToAll, clampTo, createSetup, editSlot, isDefaultOrder, moveSlot, pickRandomTrack,
-  isRestTrackMissing, randomizeSlots, resetOrder, resolveSlots, totalSeconds, upgradeSetup,
+  isRestTrackMissing, planSimulation, randomizeSlots, resetOrder, resolveSlots, totalSeconds, upgradeSetup,
 } from '@/domain/simulation';
 import { parseTime } from '@/domain/format';
 import { buildTimeline, positionAt, previousTarget, skipTarget } from '@/domain/timeline';
-import { makeTrack } from '../helpers/tracks';
+import { HIGHLIGHTS_VERSION, type HighlightNumber } from '@/domain/highlights';
+import { makeTrack, withMarks } from '../helpers/tracks';
 
 const order = (setup: ReturnType<typeof createSetup>) => setup.slots.map(({ danceId }) => danceId);
 
@@ -40,8 +41,8 @@ describe('configuración', () => {
     expect(resetOrder(moved)).toEqual(edited);
   });
 
-  it('aplica una duración a todos y respeta los límites', () => {
-    expect(applyDurationToAll(createSetup('latin'), 60).slots.map(({ durationSec }) => durationSec)).toEqual([60, 60, 60, 60, 60]);
+  it('aplica una duración a todos menos al Paso Doble, y respeta los límites', () => {
+    expect(applyDurationToAll(createSetup('latin'), 60).slots.map(({ durationSec }) => durationSec)).toEqual([60, 60, 60, 90, 60]);
     expect(clampTo(DURATION_LIMITS, 0)).toBe(5);
     expect(clampTo(DURATION_LIMITS, 9999)).toBe(600);
   });
@@ -71,6 +72,57 @@ describe('configuración', () => {
     expect(totalSeconds([90, 90, 90, 90, 90], 30)).toBe(570);
     expect(totalSeconds([90, 90, 90, 90, 90], 0)).toBe(450);
     expect(totalSeconds([], 30)).toBe(0);
+  });
+});
+
+describe('final del Paso Doble', () => {
+  const paso = makeTrack({ id: 'p', danceId: 'pasoDoble', durationSec: 130 });
+  const marked = withMarks(paso, 80);
+  const slotOf = (track: typeof paso, highlight: HighlightNumber = 2) =>
+    resolveSlots({ ...editSlot(createSetup('latin'), 'pasoDoble', { trackId: 'p', durationSec: 30 }), highlight }, [track]).find(({ danceId }) => danceId === 'pasoDoble')!;
+
+  it('por defecto termina con el segundo, y el fade empieza recién cuando el Highlight terminó', () => {
+    expect(createSetup('latin').highlight).toBe(2);
+    expect(slotOf(marked)).toMatchObject({ fadeFromSec: 80, durationSec: 85, playsSec: 85, short: false, highlightStatus: 'found' });
+  });
+
+  it('el elegido vale para cualquier canción', () => {
+    const other = withMarks(paso, 70);
+    const ends = (track: typeof paso) => ([1, 2, 3] as const).map((highlight) => slotOf(track, highlight).fadeFromSec);
+    expect(ends(marked)).toEqual([40, 80, 120]);
+    expect(ends(other)).toEqual([35, 70, 105]);
+  });
+
+  it('si la canción termina durante el fade, no es una canción corta', () => {
+    expect(slotOf({ ...marked, durationSec: 122 }, 3)).toMatchObject({ fadeFromSec: 120, playsSec: 122, short: false });
+  });
+
+  it('sin certeza termina por tiempo, y una más corta suena entera, sin fade encima', () => {
+    const unclear = { ...paso, highlights: { status: 'unclear' as const, version: HIGHLIGHTS_VERSION } };
+    expect(slotOf(unclear)).toMatchObject({ durationSec: 90, playsSec: 90, highlightStatus: 'unclear' });
+    expect(slotOf(unclear).fadeFromSec).toBeUndefined();
+    expect(slotOf({ ...unclear, durationSec: 60 })).toMatchObject({ playsSec: 60, fadeFromSec: 60 });
+  });
+
+  it('sin analizar, el plan pide resolverlo al preparar la final', () => {
+    const plan = (track: typeof paso) => planSimulation(editSlot(createSetup('latin'), 'pasoDoble', { trackId: 'p' }), [track]).songs[0]!;
+    expect(slotOf(paso).highlightStatus).toBe('pending');
+    expect(plan(paso)).toMatchObject({ pendingHighlight: 2 });
+    expect(plan(marked)).toMatchObject({ fadeFromSec: 80 });
+    expect(plan(marked)).not.toHaveProperty('pendingHighlight');
+  });
+
+  it('los demás bailes ni se enteran, aunque la canción traiga marcas', () => {
+    const samba = { ...marked, danceId: 'samba' as const };
+    const setup = editSlot({ ...createSetup('latin'), highlight: 1 }, 'samba', { trackId: 'p', durationSec: 75 });
+    const [song] = planSimulation(setup, [samba]).songs;
+    expect(song).toEqual({ trackId: 'p', danceId: 'samba', title: 'Tema', artist: '', durationSec: 75, playsSec: 75 });
+  });
+
+  it('al azar prefiere una canción con Highlights reconocidos, pero no deja el baile vacío', () => {
+    const unclear = { ...paso, id: 'dudosa', highlights: { status: 'unclear' as const, version: HIGHLIGHTS_VERSION } };
+    for (const random of [0, 0.5, 0.99]) expect(pickRandomTrack([unclear, marked], 'pasoDoble', () => random)?.id).toBe('p');
+    expect(pickRandomTrack([unclear], 'pasoDoble', () => 0)?.id).toBe('dudosa');
   });
 });
 

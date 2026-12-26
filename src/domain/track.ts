@@ -1,4 +1,5 @@
 import type { DanceId } from './dances';
+import type { TrackHighlights } from './highlights';
 
 export type BpmSource = 'analysis' | 'manual' | 'tap' | 'tag';
 
@@ -18,6 +19,8 @@ export interface Track {
   bpmSource: BpmSource | null;
   /** Huella del contenido, para detectar duplicados. */
   fingerprint: string;
+  /** Solo en un Paso Doble, y recién cuando se analizó. */
+  highlights?: TrackHighlights;
   createdAt: number;
   updatedAt: number;
 }

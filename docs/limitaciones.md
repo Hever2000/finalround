@@ -60,6 +60,15 @@ Estado de cada afirmación:
 - **El micrófono se detiene al salir de la app o apagar la pantalla.** Es una decisión: nunca escucha en segundo plano.
 - **El micrófono necesita HTTPS** y un permiso del navegador. Si se bloqueó, la app no puede volver a pedirlo: hay que cambiarlo en los ajustes del sitio.
 
+## Highlights del Paso Doble
+
+- **Solo reconoce la estructura de «España Cañí»,** con sus tres Highlights. Otro Paso Doble, o una versión recortada a dos, queda sin reconocer: la app lo avisa y termina a los 1:30.
+- **Se probó con una sola grabación real,** además de canciones sintéticas. No sabemos el acierto con otras orquestas.
+- **Muy comprimida o con mucho eco,** puede quedar sin reconocer.
+- **Todavía no se pueden corregir a mano.**
+- **El fade suena sobre lo que sigue al Highlight:** son 5 s, y ahí la música suele volver.
+- **Sin probar en teléfonos:** cuánto tarda el análisis y cuánta memoria usa.
+
 ## Analizador de tempo
 
 El resultado es una **estimación**. No reconoce el baile ni reemplaza a un cronometrador.

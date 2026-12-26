@@ -2,6 +2,7 @@ export { db } from './database';
 export * from './backupRepo';
 export * from './collectionsRepo';
 export * from './coversRepo';
+export * from './highlightsRepo';
 export * from './profileRepo';
 export * from './routinesRepo';
 export * from './simulationsRepo';

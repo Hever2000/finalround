@@ -120,12 +120,18 @@ async function readProfile({ manifest: { profile }, entries }: OpenBackup): Prom
   return { ...profile, photo: blob && blob.slice(0, blob.size, profile.photo!.mime) };
 }
 
+interface StoredSong {
+  track: Track;
+  audio: StoredEntry[];
+}
+
 /** Cada canción una sola vez, con todos los lugares donde está su audio. */
-function songsOf(backups: readonly OpenBackup[]): { track: Track; audio: StoredEntry[] }[] {
-  const songs = new Map<string, { track: Track; audio: StoredEntry[] }>();
+function songsOf(backups: readonly OpenBackup[]): StoredSong[] {
+  const songs = new Map<string, StoredSong>();
   for (const { manifest, entries } of backups) {
-    for (const { file, ...track } of manifest.tracks) {
-      const song = songs.get(track.fingerprint) ?? { track, audio: [] };
+    // Los Highlights se vuelven a buscar: cada navegador decodifica con un corrimiento propio.
+    for (const { file, highlights: _, ...track } of manifest.tracks) {
+      const song: StoredSong = songs.get(track.fingerprint) ?? { track, audio: [] };
       const stored = entries.get(file);
       if (stored) song.audio.push(stored);
       songs.set(track.fingerprint, song);

@@ -1,8 +1,9 @@
 import type { Collection } from './collection';
 import { DANCES } from './dances';
-import type { SavedRoutine } from './routine';
+import { HIGHLIGHT_NUMBERS } from './highlights';
+import { withHighlights, type SavedRoutine } from './routine';
 import { LANGUAGES, type Settings } from './settings';
-import type { SavedSimulation } from './simulation';
+import { withHighlight, type SavedSimulation } from './simulation';
 import type { Track } from './track';
 import type { Workout } from './workout';
 
@@ -10,7 +11,9 @@ import type { Workout } from './workout';
  * Versión de la base que describe la copia. Si la base cambia, hay que subirla y
  * convertir acá las copias anteriores, igual que hace `upgrade` en database.ts.
  */
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
+/** La 6 solo se distingue en que sus finales no dicen con qué Highlight termina el Paso Doble. */
+const OLDEST_VERSION = 6;
 
 const FORMAT = 'finalround-backup';
 
@@ -65,6 +68,7 @@ const isSetup = (value: unknown): boolean =>
   (value.discipline === 'latin' || value.discipline === 'standard') &&
   isNumber(value.restSec) &&
   isRow(value.restSound) && isText(value.restSound.kind) &&
+  (value.highlight === undefined || HIGHLIGHT_NUMBERS.some((number) => number === value.highlight)) &&
   isRows(value.slots, (slot) => isDance(slot.danceId) && isNumber(slot.durationSec) && (slot.trackId === null || isText(slot.trackId)));
 
 const isBlock = (block: Row): boolean => {
@@ -107,7 +111,7 @@ export function parseManifest(json: string): BackupManifest | 'invalid' | 'newer
   if (!isRow(value) || value.format !== FORMAT || !isNumber(value.schemaVersion)) return 'invalid';
   if (value.schemaVersion > SCHEMA_VERSION) return 'newer';
   const valid =
-    value.schemaVersion === SCHEMA_VERSION &&
+    value.schemaVersion >= OLDEST_VERSION &&
     isRows(value.tracks, isTrack) &&
     isRows(value.collections, isCollection) &&
     isRows(value.simulations, (row) => isNamed(row) && isSetup(row.setup)) &&
@@ -115,7 +119,17 @@ export function parseManifest(json: string): BackupManifest | 'invalid' | 'newer
     isRows(value.workouts, isWorkout) &&
     isSettings(value.settings) &&
     isProfile(value.profile);
-  return valid ? (value as unknown as BackupManifest) : 'invalid';
+  return valid ? upgradeManifest(value as unknown as BackupManifest) : 'invalid';
+}
+
+/** Lo mismo que hace la versión 7 de la base con lo guardado antes. */
+function upgradeManifest(manifest: BackupManifest): BackupManifest {
+  return {
+    ...manifest,
+    schemaVersion: SCHEMA_VERSION,
+    simulations: manifest.simulations.map((saved) => ({ ...saved, setup: withHighlight(saved.setup) })),
+    routines: manifest.routines.map((saved) => ({ ...saved, plan: withHighlights(saved.plan) })),
+  };
 }
 
 /** Cambia los ids de canciones donde aparezcan, también como clave. Son UUID: no se confunden con otro texto. */

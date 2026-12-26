@@ -2,9 +2,9 @@ import Dexie, { type EntityTable, type Table } from 'dexie';
 import type { Collection } from '@/domain/collection';
 import type { Profile } from '@/domain/profile';
 import type { QueueState } from '@/domain/queue';
-import type { RoutineDraft, SavedRoutine } from '@/domain/routine';
+import { withHighlights, type RoutineDraft, type SavedRoutine } from '@/domain/routine';
 import type { Settings } from '@/domain/settings';
-import { upgradeDraft, upgradeSetup, type SavedSimulation, type SimulationDrafts } from '@/domain/simulation';
+import { upgradeDraft, upgradeSetup, withHighlight, type SavedSimulation, type SimulationDrafts } from '@/domain/simulation';
 import type { Track } from '@/domain/track';
 import { upgradeWorkout, type LegacyWorkout, type Workout } from '@/domain/workout';
 
@@ -93,6 +93,22 @@ export class FinalRoundDatabase extends Dexie {
         ref.value = upgradeWorkout(workout);
       }),
     );
+    // Mismas tablas: cada final dice con qué Highlight termina el Paso Doble. Los de cada
+    // canción ya importada se buscan después, de a una.
+    this.version(7).upgrade(async (transaction) => {
+      await transaction.table<SavedSimulation>('simulations').toCollection().modify((saved) => {
+        saved.setup = withHighlight(saved.setup);
+      });
+      await transaction.table<SavedRoutine>('routines').toCollection().modify((saved) => {
+        saved.plan = withHighlights(saved.plan);
+      });
+      await transaction.table<SettingRow>('settings').toCollection().modify((row) => {
+        if (row.key === 'simulatorDraft') {
+          const { drafts } = row.value;
+          row.value.drafts = { latin: withHighlight(drafts.latin), standard: withHighlight(drafts.standard) };
+        } else if (row.key === 'routineDraft') row.value.plan = withHighlights(row.value.plan);
+      });
+    });
   }
 }
 

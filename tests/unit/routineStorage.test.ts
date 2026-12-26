@@ -102,7 +102,40 @@ it('actualizar desde la versión 4 conserva la biblioteca y las finales guardada
   expect(await current.covers.count()).toBe(1);
   expect(await current.routines.count()).toBe(0);
   expect(await current.workouts.count()).toBe(0);
-  expect(current.verno).toBe(6);
+  expect(current.verno).toBe(7);
+  await current.delete();
+});
+
+it('actualizar desde la versión 6 elige el 2.º Highlight en lo ya guardado y deja las canciones por analizar', async () => {
+  const name = 'actualizacion-highlights';
+  // El esquema publicado en la 0.3.
+  const old = new Dexie(name);
+  old.version(6).stores({
+    tracks: 'id, danceId, fingerprint, createdAt', audioFiles: 'trackId', collections: 'id, kind, *trackIds', settings: 'key',
+    playerState: 'key', simulations: 'id, createdAt', renderParts: '[renderId+index], renderId', covers: 'trackId, tries',
+    routines: 'id, createdAt', workouts: 'id, day',
+  });
+  const { highlight: _, ...setup } = createSetup('latin');
+  const { highlight: __, ...standard } = createSetup('standard');
+  const track = makeTrack({ id: 'paso', danceId: 'pasoDoble' });
+  const plan = { totalSec: 3600, customTimes: false, blocks: [{ id: 'final-1', kind: 'final', setup, name: null }, { id: 'samba', kind: 'dance', danceId: 'samba', durationSec: 60 }] };
+  await old.table('tracks').add(track);
+  await old.table('simulations').add({ id: 's', name: 'Final', setup, createdAt: 1, updatedAt: 1 });
+  await old.table('routines').add({ id: 'r', name: 'Rutina', plan, createdAt: 1, updatedAt: 1 });
+  await old.table('settings').bulkAdd([
+    { key: 'simulatorDraft', value: { discipline: 'latin', drafts: { latin: setup, standard } } },
+    { key: 'routineDraft', value: { plan, savedId: 'r' } },
+  ]);
+  old.close();
+
+  const current = new FinalRoundDatabase(name);
+  const upgraded = { ...setup, highlight: 2 };
+  const upgradedPlan = { ...plan, blocks: [{ ...plan.blocks[0], setup: upgraded }, plan.blocks[1]] };
+  expect(await current.simulations.toArray()).toMatchObject([{ setup: upgraded }]);
+  expect((await current.routines.get('r'))?.plan).toEqual(upgradedPlan);
+  expect((await current.settings.get('routineDraft'))?.value).toEqual({ plan: upgradedPlan, savedId: 'r' });
+  expect((await current.settings.get('simulatorDraft'))?.value).toMatchObject({ drafts: { latin: upgraded, standard: { highlight: 2 } } });
+  expect(await current.tracks.toArray()).toEqual([track]);
   await current.delete();
 });
 

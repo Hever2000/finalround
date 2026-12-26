@@ -251,6 +251,13 @@ El rango de WSOLA y SoundTouch no incluye 1x, donde copian el audio sin tocarlo.
 - [I] Quitar `muted` no debería exigir un toque, porque el elemento ya se habilitó con uno.
 - Sin probar: si un elemento mudo pierde los controles de la pantalla bloqueada, si iOS lo pausa al bloquear, cuánto tarda una búsqueda y si arrancar Web Audio produce un chasquido.
 
+## F. Highlights del Paso Doble
+
+- [R] El fraseo de competencia es el de «España Cañí», con tres Highlights: [delta.dance](https://delta.dance), leído solo en el extracto del buscador. De ahí salen 87 pulsos hasta el primero y unos 70 y 86 entre los siguientes.
+- [V] En la grabación real de prueba, a 120,3 pulsos por minuto, entre golpe y golpe hay 70,2 y 87,1 pulsos.
+- La WDSF los llama «clash»: [The Third Clash](https://worlddancesport.org/News/The-Third-Clash-1737).
+- El reglamento pide tocar el Paso Doble al menos hasta el segundo y como máximo hasta el tercero ([reglamentos](reglamentos.md)). Por eso el 2.º es el valor por defecto.
+
 ## Lo que no se pudo verificar
 
 - El hilo de Apple sobre controles en pantalla bloqueada (762582) y el artículo de dbushell.com no se pudieron leer (errores 429 y 403).

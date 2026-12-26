@@ -4,6 +4,7 @@ import { listRoutines } from '@/core/db';
 import {
   completeFinals,
   isSamePlan,
+  refit,
   routineBalance,
   routineProblems,
   type RoutineBalance,
@@ -38,6 +39,12 @@ export function useEditedRoutine(): EditedRoutine | null {
   useEffect(() => {
     if (tracks) updateRoutine((current) => completeFinals(current, drafts, tracks));
   }, [tracks, drafts]);
+
+  // Una guardada, o una canción que se terminó de analizar, puede traer una final de otro largo.
+  useEffect(() => {
+    const fitted = tracks && refit(plan, tracks);
+    if (fitted && fitted !== plan) updateRoutine(() => fitted);
+  }, [tracks, plan]);
 
   if (!tracks || !routines) return null;
   const saved = routines.find(({ id }) => id === savedId) ?? null;

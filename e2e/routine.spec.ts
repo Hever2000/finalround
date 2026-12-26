@@ -38,11 +38,14 @@ async function addSongs(page: Page, danceName: string, files: ReturnType<typeof 
   await closeSummary(page);
 }
 
-/** Dos sambas y una canción de cada uno de los demás bailes de Latin, de dos minutos. */
-async function seed(page: Page) {
+/**
+ * Dos sambas y una canción de cada uno de los demás bailes de Latin, de dos minutos.
+ * Un tono no tiene Highlights: en una final, el Paso Doble dura 1:30, o lo que dure si es más corto.
+ */
+async function seed(page: Page, pasoSec = 120) {
   await page.goto('/library');
   for (const [index, name] of LATIN.entries()) {
-    const files = [wav(`Tema ${name}.wav`, 120, 300 + index * 50)];
+    const files = [wav(`Tema ${name}.wav`, name === 'Paso Doble' ? pasoSec : 120, 300 + index * 50)];
     if (name === 'Samba') files.push(wav('Otra samba.wav', 120, 700));
     await addSongs(page, name, files);
   }
@@ -134,9 +137,9 @@ const overflow = (page: Page) =>
   });
 
 test('reparte 60 minutos en 25, 25 y 10, deja editar y ordenar, y la rutina guardada se vuelve a abrir igual', async ({ page }) => {
-  await seed(page);
-  // 5 bailes de 1:52 y 4 descansos de 10 s: diez minutos justos.
-  await configureFinal(page, '1:52', '10');
+  await seed(page, 80);
+  // 4 bailes de 2:00, el Paso Doble de 1:20 y 4 descansos de 10 s: diez minutos justos.
+  await configureFinal(page, '2:00', '10');
   await expect(page.getByTestId('total-time')).toHaveText('10:00');
   await newRoutine(page);
   await expect(button(page, 'Generar rutina')).toBeDisabled();
@@ -309,10 +312,10 @@ test('una rutina entera pasa sola de una actividad a la otra y queda en las esta
   await dialog(page).getByLabel(/Tema Paso Doble/).check();
   await button(page, 'Agregar 1 canción').click();
   await button(page, 'Generar rutina').click();
-  // 15:00 menos 1:00 y 0:33: 13:27 entre dos.
+  // 15:00 menos 1:00 y 1:58: 12:02 entre dos.
   await expect(blocks(page)).toContainText(['Calentamiento', 'Samba', 'Final', 'Rumba']);
-  await expect(row(page, 'samba')).toContainText('6:44');
-  await expect(row(page, 'rumba')).toContainText('6:43');
+  await expect(row(page, 'samba')).toContainText('6:01');
+  await expect(row(page, 'rumba')).toContainText('6:01');
   await startRoutine(page);
 
   await expect(heading(page)).toHaveText('Calentamiento');
@@ -338,7 +341,7 @@ test('una rutina entera pasa sola de una actividad a la otra y queda en las esta
   await letItEnd(page);
   await expect(heading(page)).toHaveText('Samba');
   await expectAdvancing(page);
-  await expect(page.getByTestId('remaining')).toHaveText(/^6:4\d$/);
+  await expect(page.getByTestId('remaining')).toHaveText(/^(6:0[01]|5:5\d)$/);
   // Canción → canción: con dos sambas, no se repite la que acaba de sonar.
   const title = () => page.evaluate(() => navigator.mediaSession.metadata?.title);
   for (let song = 0; song < 3; song += 1) {
@@ -352,7 +355,7 @@ test('una rutina entera pasa sola de una actividad a la otra y queda en las esta
   await letItEnd(page);
   await expect(heading(page)).toHaveText('Cha-Cha-Cha');
   await expect(page.getByText(/Final · Baile 1 de 5/)).toBeVisible();
-  await expect(page.getByTestId('remaining')).toHaveText(/^0:3[0-3]$/);
+  await expect(page.getByTestId('remaining')).toHaveText(/^1:5[5-8]$/);
   await expect(heading(page)).toHaveText('Descanso', { timeout: 10_000 });
   await expect(page.getByText('Sigue: Samba')).toBeVisible();
   await expect(heading(page)).toHaveText('Samba', { timeout: 10_000 });
@@ -577,6 +580,8 @@ test('la preparación y la ejecución entran en 320 px, en los tres idiomas', as
     await page.goto('/settings');
     await page.locator('select').filter({ has: page.locator('option[value="ru"]') }).selectOption(language);
     await expect(page.locator('html')).toHaveAttribute('lang', language);
+    // Al abrir se borra la final que quedó a medias; irse antes cancela también el cambio de idioma.
+    await expect.poll(() => tempParts(page)).toBe(0);
     await page.goto('/training/routine');
     await button(page, start).click();
     await expect(page.getByRole('main').getByRole('progressbar')).toBeVisible();
@@ -587,7 +592,7 @@ test('la preparación y la ejecución entran en 320 px, en los tres idiomas', as
     expect.soft(await overflow(page), `${language} calentamiento`).toBeLessThanOrEqual(0);
     await button(page, skip).click();
     await button(page, skip).click();
-    await expect(page.getByTestId('remaining')).toHaveText(/^0:3\d$/);
+    await expect(page.getByTestId('remaining')).toHaveText(/^1:5\d$/);
     expect.soft(await overflow(page), `${language} final`).toBeLessThanOrEqual(0);
     await page.getByRole('navigation').getByRole('link').nth(2).click();
     await expect(page.locator('.mini-bar')).toBeVisible();
@@ -610,7 +615,7 @@ test('una final guardada a la que se le borró una canción se completa desde la
   await dialog(page).getByRole('button', { name: /^Copa/ }).click();
   await page.keyboard.press('Escape');
   await button(page, 'Generar rutina').click();
-  await expect(row(page, 'final-1')).toContainText('0:42');
+  await expect(row(page, 'final-1')).toContainText('2:06');
 
   await page.getByRole('link', { name: 'Mi música' }).click();
   await page.getByRole('link', { name: /^Jive/ }).click();
@@ -635,7 +640,7 @@ test('una final guardada a la que se le borró una canción se completa desde la
   await dialog(page).last().getByRole('button', { name: /Otro jive/ }).click();
   await expect(missing).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await expect(row(page, 'final-1')).toContainText('0:42');
+  await expect(row(page, 'final-1')).toContainText('2:06');
   await expect(row(page, 'final-1')).toContainText('Copa');
   await expect(button(page, 'Comenzar')).toBeEnabled();
 

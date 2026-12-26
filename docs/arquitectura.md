@@ -45,11 +45,11 @@ El icono del perfil va a la izquierda del título en todo `PageHeader`. `ui` no 
 
 ## Datos
 
-Base `finalround`, versión 6 (`src/core/db/database.ts`).
+Base `finalround`, versión 7 (`src/core/db/database.ts`).
 
 | Tabla | Contenido |
 |---|---|
-| `tracks` | Metadatos: título, artista, álbum, duración, MIME, tamaño, `danceId`, favorito, tempo en pulsos por minuto y su origen, huella, fechas |
+| `tracks` | Metadatos: título, artista, álbum, duración, MIME, tamaño, `danceId`, favorito, tempo en pulsos por minuto y su origen, huella, fechas y, en un Paso Doble, sus [Highlights](#highlights-del-paso-doble) |
 | `audioFiles` | `trackId` y `Blob`. Aparte, para que una lista nunca cargue audio |
 | `collections` | Carpetas y playlists: tipo, nombre y `trackIds` en orden |
 | `settings` | Idioma, tema, perfil (nombre, descripción y foto) y borradores del simulador y de la rutina |
@@ -66,7 +66,7 @@ Base `finalround`, versión 6 (`src/core/db/database.ts`).
 - "Sin clasificar" muestra los temas sin baile que tampoco están en una colección.
 - Al importar sin elegir baile, `domain/detectDance.ts` lo toma del título y, si no dice nada, del nombre del archivo. Si nombra dos o más, queda `null`. `organizeByTitle` hace lo mismo, solo por título, con lo que está sin clasificar.
 - No hay índices únicos, salvo las claves primarias, por un fallo de WebKit ya documentado. Los duplicados se detectan por huella (tamaño más tres muestras del archivo).
-- Para cambiar el esquema se agrega otra versión; las anteriores no se modifican. La 2 y la 3 solo suman una tabla cada una. `tests/unit/covers.test.ts` y `e2e/artwork.spec.ts` abren una base de la versión 2 y comprueban que todo sigue ahí. La 6 agrega a cada entrenamiento su día y de dónde salió; los anteriores quedan sin canciones, porque ese dato no se guardaba (`tests/unit/routineStorage.test.ts`).
+- Para cambiar el esquema se agrega otra versión; las anteriores no se modifican. La 2 y la 3 solo suman una tabla cada una. `tests/unit/covers.test.ts` y `e2e/artwork.spec.ts` abren una base de la versión 2 y comprueban que todo sigue ahí. La 6 agrega a cada entrenamiento su día y de dónde salió; los anteriores quedan sin canciones, porque ese dato no se guardaba (`tests/unit/routineStorage.test.ts`). La 7 pone el 2.º Highlight en las finales ya guardadas, sueltas o dentro de una rutina.
 
 ### Copia de seguridad (`core/backup`)
 
@@ -84,8 +84,8 @@ Un ZIP sin comprimir con `finalround.json` (los datos), `musica/` y la foto del 
 - **Restaurar es sumar.** Una canción que ya está se reconoce por su huella y las listas pasan a apuntar a ella. Solo se le completa lo vacío: baile, favorito y tempo. Las filas con el mismo id y los ajustes ya elegidos quedan como estaban.
 - **Si se corta, se repite.** Cada canción se guarda en su propia transacción y el resto en una sola al final. Repetirla no duplica nada.
 - **Primero se revisa.** `parseManifest` controla todos los datos antes de escribir: una fila mal formada rompería las pantallas en cada arranque.
-- **Versiones.** La copia lleva la versión de la base (`SCHEMA_VERSION` en `domain/backup.ts`). Al cambiar la base, una prueba falla hasta que se decida cómo convertir las copias anteriores.
-- Quedan afuera las tapas, que se vuelven a sacar de cada archivo, la cola y los borradores.
+- **Versiones.** La copia lleva la versión de la base (`SCHEMA_VERSION` en `domain/backup.ts`). Al cambiar la base, una prueba falla hasta que se decida cómo convertir las copias anteriores. Una copia de la versión 6 se acepta y queda con el 2.º Highlight. Una app anterior no abre una copia de la 7: avisa que es más nueva.
+- Quedan afuera las tapas y los Highlights de cada canción, que se vuelven a sacar de cada archivo, la cola y los borradores.
 - Guardar pide un segundo toque: iOS solo abre el panel de compartir como respuesta directa a uno. En los demás se descarga.
 
 ## Audio
@@ -192,7 +192,7 @@ La simulación completa es **un solo WAV** de 16 bits y 44,1 kHz, con fades y de
 
 - Los límites se calculan en muestras enteras, sin redondeo acumulado.
 - Una canción más corta que el baile termina el baile. No se repite ni se rellena, y el fade cae sobre su final real.
-- El fade es siempre de 5 s (`FADE_SEC`), también en las finales guardadas antes de la 0.2.
+- El fade es siempre de 5 s (`FADE_SEC`), también en las finales guardadas antes de la 0.2. En un Paso Doble no cae dentro del baile sino después: empieza en la muestra en que termina el Highlight.
 - **Sonido del descanso.** Se decodifica una vez, después de las canciones, y el mismo tramo se repite en cada descanso. Si es más corto, sigue el silencio; si es más largo, baja en 3 s (o la mitad del descanso) y termina en cero con él. No cambia el largo del WAV ni el espacio que se calcula. Si falta o no se puede leer, el descanso queda mudo y se avisa: nunca frena la final.
 - Los sonidos incluidos están en `public/sounds`, con su licencia en `LICENSE.txt`, y van al precaché.
 - La versión 4 de la base pasó los borradores con 30 s de descanso, el valor anterior, a 10 s. Corre una sola vez y no toca los descansos de las finales guardadas con nombre.
@@ -210,6 +210,59 @@ La simulación completa es **un solo WAV** de 16 bits y 44,1 kHz, con fades y de
 ### Medición
 
 Cinco MP3 estéreo de 3 minutos, bailes de 90 s y descansos de 30 s, en Chrome de escritorio (Windows, 23/12/2026): entre 4,1 y 4,3 s de preparación y 100,5 MB de archivo. En dos corridas, el proceso de la página subió entre 122 y 146 MB y después bajó casi al valor inicial. El proceso principal de Chrome subió unos 113 MB y no los había devuelto al empezar a sonar: parte del audio parece seguir en memoria. **Falta medirlo en teléfonos.**
+
+## Highlights del Paso Doble
+
+Un Paso Doble no termina por duración: termina con el 1.º, 2.º o 3.º Highlight, el remate de cada sección. El elegido es de la final (`setup.highlight`, por defecto el 2.º) y vale para cualquier canción. Los demás bailes no cambian.
+
+| Pieza | Responsabilidad |
+|---|---|
+| `domain/highlights.ts` | Tipos, cuándo hace falta analizar y última validación de las marcas |
+| `domain/simulation.ts` | `endAfterHighlight`: hasta dónde suena y desde dónde baja |
+| `core/highlights/detect.ts` | El detector. Función pura, corre en un worker |
+| `core/highlights/HighlightFinder.ts` | Busca los de una canción o devuelve los guardados. Dos pedidos a la vez comparten el análisis |
+| `core/PendingScanner.ts` | Recorre lo pendiente en segundo plano. Lo comparten Highlights y tapas |
+
+### Cuándo se analiza
+
+- **Al importar, al pasar una canción a Paso Doble y al abrir la app.** Lo pendiente se deduce de la base, así que las canciones que ya estaban entran solas y un cierre a mitad de camino no pierde nada.
+- **De a una, y nunca durante una final o una rutina.** `decodeInTurn` pone en fila todas las decodificaciones: dos canciones enteras en memoria pueden cerrar la app en iOS.
+- **Si falta al tocar "Iniciar",** se analiza mientras se prepara la final. Nadie tiene que esperar antes.
+- **Recuperación.** El intento se anota antes de decodificar. Si la app se cierra ahí, reintenta una vez; con dos fallos se rinde, porque la causa puede ser el archivo. Subir `HIGHLIGHTS_VERSION` vuelve a analizar toda la biblioteca, sola.
+
+### Cómo se detecta
+
+1. **Pulso.** Autocorrelación de los ataques, entre 90 y 140 pulsos por minuto.
+2. **Candidatos.** Un pasaje fuerte que termina en un golpe y frena el pulso. No alcanza con un silencio, ni hace falta: un acorde sostenido también cuenta.
+3. **Estructura.** Entre todas las ternas, la que mejor respeta el fraseo de «España Cañí», el estándar de competencia: el primero cerca del pulso 87, y después 71 y 87 pulsos, con 3 de tolerancia. En pulsos sirve para cualquier tempo.
+4. **Certeza.** Se descarta si una terna así de buena podría salir por azar, si otra explicación es casi igual de buena o si el pulso no es claro. Se escucha con dos sensibilidades: si se contradicen, no se cree en ninguna.
+5. **Límites.** Empieza unos ocho pulsos antes del golpe. Termina cuando la resonancia cae 30 dB o vuelve la música.
+
+Los tres cortes más marcados no son siempre los tres Highlights: en la grabación real de prueba hay un golpe más fuerte a 4 segundos del segundo.
+
+| Alternativa | Por qué no |
+|---|---|
+| Buscar silencios | Hay cortes que no son un remate, y remates sin silencio |
+| Tiempos fijos por canción | Cambian con el tempo y con el largo de la introducción |
+| Un modelo entrenado | Pesa varios MB y no hay grabaciones etiquetadas para entrenarlo ni medirlo |
+| Marcar a mano | El pedido es automático. Puede sumarse después: solo habría que guardar las marcas |
+
+### Sin certeza
+
+La canción queda como `unclear`, sin marcas, y la lista lo avisa. En la final suena 1:30 con el fade normal, como cualquier baile. Si dura menos, suena entera y sin fade, para no taparle el último Highlight. El sorteo la deja para el final.
+
+### Precisión medida
+
+| Prueba | Resultado |
+|---|---|
+| 240 canciones sintéticas con el fraseo estándar, al azar en tempo, pausas, ruido, castañuelas y calderones | 210 bien, 28 sin resultado, 0 equivocadas, 2 con un final hasta 0,51 s tarde |
+| 232 con otro fraseo, que no deberían dar nada | 1 dio marcas falsas |
+| Una grabación real (131,6 s), decodificada por Chrome | Los tres, revisados sobre la forma de onda |
+| Esa grabación con 100 variaciones mínimas de volumen, ruido y comienzo | Los mismos tres. El final varía hasta 0,4 s en el 1.º, dentro de la pausa; en los otros, menos de 0,1 s |
+| Esa grabación saturada, a 32 kbps, sin graves, 5 % más rápida o 7 % más lenta | Los mismos tres |
+| Esa grabación con eco fuerte, muy comprimida o con el comienzo o el final cortados | Sin resultado |
+
+Las canciones sintéticas (`tests/helpers/pasoDoble.ts`) sirven para comparar versiones del detector, no para saber cuánto acierta con música de verdad. **Una sola grabación real no alcanza: falta probar con más.**
 
 ## Rutinas
 
@@ -355,6 +408,7 @@ Justo después de un despliegue, Cloudflare puede servir el `sw.js` nuevo con el
 | El tempo medido puede estar mal | Baile obligatorio, confianza y corrección a mano | **Falta medir con grabaciones reales** |
 | En iPhone, cambiar la velocidad corta el sonido un instante | Modo en vivo; si no se puede, un solo cambio por gesto | **Falta probar en un iPhone** |
 | Al bloquear la pantalla en vivo, iOS podría frenar el elemento por estar mudo | Vuelve a ser audible dentro de `visibilitychange`, y si estaba en pausa se reanuda | **Falta probar en un iPhone** |
+| Un Highlight mal ubicado corta el Paso Doble donde no va | Ante la duda no se guarda nada y termina por tiempo | **Falta medir con más grabaciones reales** |
 | Sin espacio al importar | Control previo de cuota y manejo de `QuotaExceededError` | Con pruebas unitarias |
 | Node 20 está fuera de soporte | Versiones fijadas | Conviene pasar a Node 24 |
 

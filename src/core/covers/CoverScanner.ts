@@ -1,44 +1,23 @@
 import type { Cover } from '../db';
+import { PendingScanner, type PendingScannerDeps } from '../PendingScanner';
 
-export interface CoverScannerDeps {
-  listPending(): Promise<string[]>;
+export interface CoverScannerDeps extends Omit<PendingScannerDeps, 'check'> {
   start(trackId: string): Promise<void>;
   getAudio(trackId: string): Promise<Blob | null>;
   extract(audio: Blob): Promise<Cover | null>;
   save(trackId: string, cover: Cover | null): Promise<void>;
-  /** Le devuelve el turno a la interfaz entre un tema y otro. */
-  pause(): Promise<void>;
 }
 
-/**
- * Busca las tapas de los temas que todavía no se revisaron: los recién
- * importados y los que ya estaban antes de que la app guardara tapas. De a uno,
- * y lo pendiente se deduce de la base: si se corta, sigue la próxima vez.
- */
-export class CoverScanner {
-  private running: Promise<void> | null = null;
-  private again = false;
-
-  constructor(private readonly deps: CoverScannerDeps) {}
-
-  /** Llamarlo mientras trabaja no lanza otro: al terminar vuelve a mirar. */
-  scan(): Promise<void> {
-    this.again = true;
-    this.running ??= this.run().finally(() => {
-      this.running = null;
+/** Busca las tapas de los temas que todavía no se revisaron. */
+export class CoverScanner extends PendingScanner {
+  constructor({ start, getAudio, extract, save, ...work }: CoverScannerDeps) {
+    super({
+      ...work,
+      check: async (trackId) => {
+        await start(trackId);
+        const audio = await getAudio(trackId);
+        await save(trackId, audio && (await extract(audio)));
+      },
     });
-    return this.running;
-  }
-
-  private async run(): Promise<void> {
-    while (this.again) {
-      this.again = false;
-      for (const trackId of await this.deps.listPending()) {
-        await this.deps.pause();
-        await this.deps.start(trackId);
-        const audio = await this.deps.getAudio(trackId);
-        await this.deps.save(trackId, audio && (await this.deps.extract(audio)));
-      }
-    }
   }
 }

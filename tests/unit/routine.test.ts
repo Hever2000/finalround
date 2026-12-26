@@ -1,22 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import type { DanceId } from '@/domain/dances';
 import {
-  MAX_FINALS, MIN_DANCE_SEC, addFinal, blockSeconds, completeFinals, countFinals, createRoutine, danceLimits, finalPlaces, isSameFinal, isSamePlan, isUnconfigured, moveBlock, pickFinalSong, redistribute, removeBlock, replaceFinal,
+  MAX_FINALS, MIN_DANCE_SEC, addFinal, blockSeconds, completeFinals, countFinals, createRoutine, danceLimits, finalPlaces, isSameFinal, isSamePlan, isUnconfigured, moveBlock, pickFinalSong, redistribute, refit, removeBlock, replaceFinal,
   routineBalance, routineProblems, setDanceDuration, setFinals, setTotal, setWarmup, toggleDance, type DanceBlock, type RoutinePlan,
 } from '@/domain/routine';
 import { carryOver, firstItemOf, nextBlockItem, planRun, planUpcoming, replaceUpcoming, routinePosition, type RoutineRun } from '@/domain/routineRun';
 import { applyDurationToAll, createSetup, setupSeconds, type SimulationSetup } from '@/domain/simulation';
 import { planSongs } from '@/domain/songPlan';
 import { buildTimeline } from '@/domain/timeline';
-import { makeTrack } from '../helpers/tracks';
+import { makeTrack, withMarks } from '../helpers/tracks';
 
 const MIN = 60;
 const song = (id: string, danceId: DanceId | null, durationSec = 200) => makeTrack({ id, title: id, danceId, durationSec });
 
-/** Diez minutos justos: 5 × 112 + 4 × 10. */
+/** Diez minutos justos: 5 × 112 + 4 × 10. El Paso Doble llega a 112 con su 2.º Highlight y el fade. */
 const setup: SimulationSetup = applyDurationToAll(createSetup('latin'), 112);
 const filled: SimulationSetup = { ...setup, slots: setup.slots.map((slot) => ({ ...slot, trackId: `f-${slot.danceId}` })) };
-const finalTracks = setup.slots.map(({ danceId }) => song(`f-${danceId}`, danceId));
+const finalTracks = setup.slots.map(({ danceId }) => (danceId === 'pasoDoble' ? withMarks(song(`f-${danceId}`, danceId), 107) : song(`f-${danceId}`, danceId)));
 const final = { setup: filled, name: null };
 
 const build = (...edits: ((plan: RoutinePlan) => RoutinePlan)[]) => edits.reduce((plan, edit) => edit(plan), createRoutine());
@@ -55,6 +55,30 @@ describe('reparto del tiempo', () => {
     const tracks = finalTracks.map((track) => (track.danceId === 'jive' ? { ...track, durationSec: 52 } : track));
     const plan = addFinal(toggleDance(createRoutine(), 'samba', tracks), final, tracks);
     expect(plan.blocks.map((block) => blockSeconds(block, tracks))).toEqual([3060, 540]);
+  });
+
+  it('al reconocerse los Highlights cambia lo que dura la final, y los ritmos lo absorben', () => {
+    const before = finalTracks.map((track) => (track.danceId === 'pasoDoble' ? { ...track, highlights: undefined } : track));
+    const plan = addFinal(toggleDance(createRoutine(), 'samba', before), final, before);
+    expect(routineBalance(plan, finalTracks).spareSec).not.toBe(0);
+    const fitted = refit(plan, finalTracks);
+    expect(fitted.blocks.map((block) => blockSeconds(block, finalTracks))).toEqual([3000, 600]);
+    // Sin cambios, devuelve el mismo plan: no dispara otra edición.
+    expect(refit(fitted, finalTracks)).toBe(fitted);
+    const full = [withFinal, withFinal, withFinal, dance('samba')].reduce((p, edit) => edit(p), setTotal(createRoutine(), 15 * MIN, []));
+    expect(refit(full, finalTracks)).toBe(full);
+    const onlyFinal = addFinal(createRoutine(), final, before);
+    expect(refit(onlyFinal, finalTracks)).toBe(onlyFinal);
+  });
+
+  it('el Highlight elegido viaja con la final', () => {
+    const third = { ...final, setup: { ...filled, highlight: 3 as const } };
+    const long = finalTracks.map((track) => ({ ...track, durationSec: 300 }));
+    const plan = addFinal(createRoutine(), third, long);
+    const [item] = planRun(plan, long).items;
+    expect(item).toMatchObject({ kind: 'final', seconds: 600 + 107 / 2 });
+    expect(item?.kind === 'final' && item.plan.songs.find(({ danceId }) => danceId === 'pasoDoble')).toMatchObject({ fadeFromSec: 160.5 });
+    expect(isSameFinal(final, third)).toBe(false);
   });
 
   it('el total va de a 15 minutos, desde 15', () => {
