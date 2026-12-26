@@ -15,16 +15,28 @@ const MIN_SONG_SEC = 30;
 const MIN_TAIL_SEC = 1;
 const ROUNDING_SEC = 0.05;
 
+export interface SongPlanStart {
+  /** Las que van primero; después sigue el reparto de siempre. */
+  first?: readonly Track[];
+  /** La que suena justo antes: no se repite enseguida. */
+  previous?: Track;
+}
+
 /**
  * Canciones que llenan el tiempo pedido. Se repiten recién cuando sonaron todas.
  * Con `random` se mezclan; sin él, van en el orden recibido.
  */
-export function planSongs(tracks: readonly Track[], seconds: number, random: Random | null): PlannedSong[] {
+export function planSongs(
+  tracks: readonly Track[],
+  seconds: number,
+  random: Random | null,
+  { first = [], previous }: SongPlanStart = {},
+): PlannedSong[] {
   const songs: PlannedSong[] = [];
-  let pending: Track[] = [];
+  let pending: Track[] = [...first];
   let left = seconds;
   while (tracks.length > 0 && left >= MIN_TAIL_SEC) {
-    if (pending.length === 0) pending = random ? dealAgain(tracks, songs.at(-1)?.track, random) : [...tracks];
+    if (pending.length === 0) pending = random ? dealAgain(tracks, songs.at(-1)?.track ?? previous, random) : [...tracks];
     const track = pending.shift()!;
     const playsSec = Math.min(track.durationSec, left);
     songs.push({ track, playsSec, cut: false });

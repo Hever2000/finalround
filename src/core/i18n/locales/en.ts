@@ -300,6 +300,7 @@ export const en: Translation = {
     lastActivity: 'This is the last activity',
     skipped: '“{{title}}” could not be played, so we moved on.',
     readyBody: 'The routine is ready. The browser needs one more tap to start.',
+    clockRunning: 'The music is paused. The clock keeps running.',
     restartBlock: 'Back to the start of the activity',
     skipBlock: 'Skip to the next activity',
     finish: 'End workout',

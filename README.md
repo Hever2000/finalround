@@ -29,6 +29,14 @@ En **Entrenar → Entrenamiento completo → Crear rutina** elegís cuánto tiem
 
 La música pasa sola de una actividad a la otra. Las canciones de cada ritmo se eligen al azar de tu biblioteca y se repiten solo si no alcanzan. Las finales usan la configuración de **Finales**: la rutina guarda su propia copia.
 
+Mientras suena un ritmo o el calentamiento, el tiempo va con el reloj:
+
+- **Velocidad:** se cambia igual que en el reproductor. El ritmo dura lo mismo y las canciones se ajustan. Al cambiar de actividad vuelve a la normal.
+- **Pausa:** para la música, no el tiempo. Si se cumple en pausa, lo que sigue empieza solo.
+- **Saltar:** lo que faltaba se suma al próximo ritmo. Si no queda ninguno, el entrenamiento termina antes.
+
+Las finales no cambian de velocidad y su pausa frena también el tiempo.
+
 Al terminar, el entrenamiento queda en las estadísticas, aunque termines antes.
 
 ## Estadísticas

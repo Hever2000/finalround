@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HtmlAudioEngine } from '@/core/audio/HtmlAudioEngine';
 import type { PlayerStateSnapshot } from '@/core/db';
-import { PlayerController, RATE_SETTLE_MS } from '@/features/player/PlayerController';
+import { RATE_SETTLE_MS } from '@/domain/playbackRate';
+import { PlayerController } from '@/features/player/PlayerController';
 import { FakeAudio } from '../helpers/FakeAudio';
 import { makeTrack } from '../helpers/tracks';
 

@@ -94,6 +94,11 @@ App instalada. Rutina de 30 minutos: calentamiento de 5, dos ritmos con varias c
 | 4a.8 | Dejarla terminar bloqueada | Al abrir: Rutina completa. Las estadísticas tienen los tiempos reales | | | | |
 | 4a.9 | Cerrar la app a los 5 minutos de una rutina y abrirla | No retoma, pero las estadísticas tienen lo entrenado | | | | |
 | 4a.10 | Rutina de 60 minutos con tres finales | No se cierra ni se recarga al preparar. Anotar cuánto tarda | | | | |
+| 4a.11 | Con la app a la vista, pausar un ritmo hasta que se cumpla su tiempo | El próximo empieza solo, con música | | | | |
+| 4a.12 | Igual que 4a.11, con la pantalla bloqueada | Anotar si empieza solo o recién al volver a la app | | | | |
+| 4a.13 | Pausar un minuto, reanudar y escuchar el final del ritmo | Termina con fade, a tiempo. Anotar si se nota un corte unos segundos antes | | | | |
+| 4a.14 | Cambiar la velocidad de un ritmo y dejarlo terminar | Dura lo mismo que antes. El siguiente va a velocidad normal | | | | |
+| 4a.15 | Saltar un ritmo desde la pantalla bloqueada | El próximo suena en el acto y recibe el tiempo que faltaba | | | | |
 
 ## 4a bis. Tiempo de práctica
 

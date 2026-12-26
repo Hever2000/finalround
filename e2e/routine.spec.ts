@@ -1,10 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
 import { audioPaused, audioTime, closeSummary, expectAdvancing, importFiles, wav } from './helpers';
 
+type Skewed = typeof globalThis & { skewMs: number };
+
 let problems: string[];
 
-test.beforeEach(({ page }) => {
+test.beforeEach(async ({ page }) => {
   problems = [];
+  // Deja adelantar el reloj: los ritmos se miden con él, no con el audio.
+  await page.addInitScript(() => {
+    const now = Date.now.bind(Date);
+    (globalThis as Skewed).skewMs = 0;
+    Date.now = () => now() + (globalThis as Skewed).skewMs;
+  });
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => {
     if (message.type() === 'error') problems.push(message.text());
@@ -80,12 +88,19 @@ async function startRoutine(page: Page) {
   await expect(page.getByTestId('remaining')).toBeVisible({ timeout: 30_000 });
 }
 
+/** Como si hubiera sonado: avanzan el audio real y el reloj. */
+const passTime = (page: Page, seconds: number) =>
+  page.evaluate((amount) => {
+    (globalThis as Skewed).skewMs += amount * 1000;
+    document.querySelector('audio')!.currentTime += amount * document.querySelector('audio')!.playbackRate;
+  }, seconds);
+
 /** Lleva el audio real casi hasta el final: el paso siguiente lo da el navegador con su `ended`. */
-const nearEnd = (page: Page) =>
-  page.evaluate(() => {
+const nearEnd = async (page: Page) =>
+  passTime(page, await page.evaluate(() => {
     const audio = document.querySelector('audio')!;
-    audio.currentTime = audio.duration - 0.6;
-  });
+    return (audio.duration - audio.currentTime) / audio.playbackRate - 0.6;
+  }));
 const source = (page: Page) => page.evaluate(() => document.querySelector('audio')!.src);
 
 /** Deja terminar lo que suena y espera a que arranque solo lo siguiente. */
@@ -304,16 +319,17 @@ test('una rutina entera pasa sola de una actividad a la otra y queda en las esta
   await expect(page.getByText('Actividad 1 de 4')).toBeVisible();
   await expect(page.getByText('Tema Paso Doble')).toBeVisible();
   await expect(page.getByTestId('remaining')).toHaveText(/^(1:00|0:5\d)$/);
-  // El tiempo restante sale del audio: en pausa no avanza.
+  // En pausa la música se detiene, pero el tiempo sigue.
   await expectAdvancing(page);
   await button(page, 'Pausar').click();
   // El texto se actualiza con el evento `pause`, que llega después del toque.
   await expect(button(page, 'Reanudar')).toBeVisible();
   expect(await audioPaused(page)).toBe(true);
+  await expect(page.getByText('El tiempo sigue corriendo')).toBeVisible();
   const [frozen, left] = [await audioTime(page), await page.getByTestId('remaining').innerText()];
   await page.waitForTimeout(1200);
   expect(await audioTime(page)).toBe(frozen);
-  await expect(page.getByTestId('remaining')).toHaveText(left);
+  await expect(page.getByTestId('remaining')).not.toHaveText(left);
   await button(page, 'Reanudar').click();
   await expectAdvancing(page);
   expect(await audioTime(page)).toBeGreaterThan(frozen);
@@ -352,10 +368,7 @@ test('una rutina entera pasa sola de una actividad a la otra y queda en las esta
   await bar.getByRole('link').click();
   await expect(page.getByText('Es la última actividad')).toBeVisible();
 
-  // Lo que falta, acelerando el audio real.
-  await page.evaluate(() => {
-    document.querySelector('audio')!.playbackRate = 4;
-  });
+  await passTime(page, 20);
   // Mientras tanto ya figura en las estadísticas, pero no se puede borrar: se sigue escribiendo.
   await page.getByRole('link', { name: 'Entrenar' }).click();
   await page.getByRole('link', { name: /^Estadísticas/ }).click();
@@ -383,11 +396,11 @@ test('una rutina entera pasa sola de una actividad a la otra y queda en las esta
   await expect(day).toContainText('Samba');
   await expect(day).toContainText(/Finales realizadas\s*1/);
   await expect(day).toContainText(/Entrenamientos completos\s*1/);
-  // Lo salteado no cuenta: de los quince minutos sonó menos de uno y medio, en tiempo real.
+  // Sonó todo, menos los descansos y la pausa.
   const [, amount, unit] = /(\d+) (s|min)/.exec(await day.innerText())!;
   const heard = Number(amount) * (unit === 's' ? 1 : 60);
-  expect(heard).toBeGreaterThanOrEqual(15);
-  expect(heard).toBeLessThanOrEqual(90);
+  expect(heard).toBeGreaterThanOrEqual(13 * 60);
+  expect(heard).toBeLessThanOrEqual(15 * 60);
   await button(page, 'Borrar este día').click();
   await button(page, 'Eliminar').click();
   await expect(page.getByText('Todavía no hay práctica registrada')).toBeVisible();
@@ -407,7 +420,7 @@ test('saltar, volver al comienzo, terminar antes y no mezclarse con una final su
   await letItEnd(page);
   await button(page, 'Pausar').click();
   await button(page, 'Volver al comienzo de la actividad').click();
-  await expect(page.getByTestId('remaining')).toHaveText('7:30');
+  await expect(page.getByTestId('remaining')).toHaveText(/^7:(30|2\d)$/);
   expect(await audioPaused(page)).toBe(true);
 
   // Durante una rutina no se puede empezar una final ni usar el reproductor.
@@ -449,6 +462,46 @@ test('saltar, volver al comienzo, terminar antes y no mezclarse con una final su
   // Sin rutina en curso, su pantalla no existe.
   await page.goto('/training/run');
   await expect(page).toHaveURL('/training');
+});
+
+test('velocidad, pausa con el reloj en marcha y traspaso del tiempo salteado, con audio real', async ({ page }) => {
+  await seed(page);
+  await newRoutine(page);
+  await setTotal(page, 15);
+  await dance(page, 'Samba').click();
+  await dance(page, 'Rumba').click();
+  await button(page, 'Generar rutina').click();
+  await startRoutine(page);
+  await expectAdvancing(page);
+
+  const rate = () => page.evaluate(() => document.querySelector('audio')!.playbackRate);
+  const slower = button(page, 'Más lento');
+  for (let step = 0; step < 5; step += 1) await slower.click();
+  await expect(button(page, /^0,95×/)).toBeVisible();
+  await expect.poll(rate).toBe(0.95);
+  await expect(page.getByTestId('remaining')).toHaveText(/^7:2\d$/);
+  await expectAdvancing(page);
+
+  // Cuatro minutos después, en pausa: a Samba le quedan poco más de tres.
+  await button(page, 'Pausar').click();
+  await expect(button(page, 'Reanudar')).toBeVisible();
+  await page.evaluate(() => ((globalThis as Skewed).skewMs += 240_000));
+  await expect(page.getByTestId('remaining')).toHaveText(/^3:[12]\d$/);
+  await button(page, 'Reanudar').click();
+  await expectAdvancing(page);
+
+  await button(page, 'Saltar a la próxima actividad').click();
+  await expect(heading(page)).toHaveText('Rumba');
+  await expect(page.getByTestId('remaining')).toHaveText(/^10:[45]\d$/);
+  await expectAdvancing(page);
+  expect(await rate()).toBe(1);
+  await expect(page.getByRole('progressbar', { name: /./ }).first()).toHaveAttribute('aria-valuemax', '900');
+
+  // Se cumple el tiempo en pausa: era la última, así que termina.
+  await button(page, 'Pausar').click();
+  await page.evaluate(() => ((globalThis as Skewed).skewMs += 660_000));
+  await expect(heading(page)).toHaveText(/^(Rutina completa|Entrenamiento terminado)$/);
+  await expect.poll(() => tempParts(page)).toBe(0);
 });
 
 test('las pantallas de rutina entran en 320 px, en los tres idiomas', async ({ page }) => {

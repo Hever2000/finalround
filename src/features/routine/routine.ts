@@ -15,6 +15,7 @@ export const routine = new RoutineController({
   recorder: practice,
   keepScreenAwake,
   random: Math.random,
+  now: Date.now,
   describe: ({ segment, song }, item, name) => {
     const album = name ?? i18next.t('routine.title');
     if (item.kind === 'final') {

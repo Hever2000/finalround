@@ -217,8 +217,9 @@ export class HtmlAudioEngine implements AudioEngine {
     this.priming = false;
     this.failureReported = false;
     this.currentUrl = source.url;
-    // Finales y rutinas se oyen como se prepararon: ahí la velocidad no se toca.
-    this.live?.setSource(this.top?.session.owner === 'library' ? (this.blobs.get(source.url) ?? null) : null);
+    // Una final se oye como se preparó: ahí la velocidad no se toca.
+    const fixed = this.top?.session.owner === 'simulation' || source.content?.isFinal;
+    this.live?.setSource(fixed ? null : (this.blobs.get(source.url) ?? null));
     this.pendingSeek = startAt > 0 ? startAt : null;
     // Al cambiar `src`, el navegador repone playbackRate a este valor.
     this.audio.defaultPlaybackRate = this.rate;

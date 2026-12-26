@@ -20,7 +20,9 @@ Estado de cada afirmación:
 | Límite | Estado | Mejor alternativa |
 |---|---|---|
 | Encadenar canciones con la pantalla bloqueada falló en varias versiones. Safari lo corrigió en iOS 17.5; para la app instalada no hay confirmación oficial | Investigado, sin probar | Usar iOS actualizado. Para una serie sin cortes, el simulador arma un solo audio y no depende de ese cambio |
-| Una rutina encadena canciones, así que tiene el mismo riesgo: con la pantalla bloqueada, la música podría quedar detenida al terminar una canción. Cada final, por dentro, no lo tiene | Sin probar | Dejar la app a la vista: la pantalla queda encendida mientras suena |
+| Una rutina encadena canciones, así que tiene el mismo riesgo: con la pantalla bloqueada, la música podría quedar detenida al terminar una canción. Cada final, por dentro, no lo tiene | Sin probar | Dejar la app a la vista: la pantalla queda encendida durante los ritmos, también en pausa |
+| En una rutina, si el tiempo se cumple en pausa con la pantalla bloqueada, lo que sigue puede no empezar hasta volver a la app. Ese ritmo arranca entonces, con su tiempo completo | Sin probar | Dejar la app a la vista durante la pausa |
+| Después de una pausa o de cambiar la velocidad en una rutina, puede notarse un corte mínimo unos segundos antes de que termine el ritmo: ahí se pasa al audio que tiene el fade | Sin probar en iPhone | Ninguna por ahora |
 | El tiempo con la pantalla bloqueada se comprueba con los avisos del audio o al volver a la app. Si el sistema la cierra mientras está congelada, se pierde lo que sonó desde el último guardado: no se estima | Sin probar | Abrir la app al terminar de entrenar, antes de cerrarla |
 | Safari y la app instalada no comparten la biblioteca | Investigado, sin probar | Instalar **antes** de importar |
 | La velocidad se cambia sin cortes, pero solo con la app a la vista. En el primer segundo o dos de cada tema, y en temas de más de 12 minutos, puede oírse un corte breve por cambio | Probado en Chrome de escritorio, sin probar en iPhone | Esperar un momento antes de mover el control. Con temas largos, elegir la velocidad antes de empezar |

@@ -7,9 +7,10 @@ import { Artwork } from '@/features/artwork';
 import { IconButton, buttonClass } from '@/ui/Button';
 import { DownIcon, HeartFilledIcon, HeartIcon, VolumeIcon } from '@/ui/icons';
 import { EmptyState, PageHeader } from '@/ui/Page';
+import { SpeedControl } from '@/ui/SpeedControl';
 import { QueuePanel } from './components/QueuePanel';
 import { SeekBar } from './components/SeekBar';
-import { SpeedControl, VolumeControl } from './components/SpeedControl';
+import { VolumeControl } from './components/VolumeControl';
 import { NextButton, PlayButton, PreviousButton, RepeatButton, ShuffleButton } from './components/Transport';
 import { player, usePlayer } from './player';
 import { useDragToClose } from './useDragToClose';
@@ -40,6 +41,11 @@ export function PlayerPage() {
       <QueuePanel />
     </div>
   );
+}
+
+function PlayerSpeed() {
+  const rate = usePlayer((state) => state.rate);
+  return <SpeedControl rate={rate} target={player} />;
 }
 
 function NowPlaying() {
@@ -108,7 +114,7 @@ function NowPlaying() {
           <RepeatButton />
         </div>
         <div className="mt-2 border-t border-line tall:mt-4 tall:pt-1 short:mt-0 short:border-0">
-          <SpeedControl />
+          <PlayerSpeed />
           {player.volumeAdjustable && (
             <div className="hidden items-center gap-1 lg:flex">
               <span className="grid size-11 shrink-0 place-items-center text-muted">

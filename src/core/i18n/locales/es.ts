@@ -310,6 +310,7 @@ export const es = {
     lastActivity: 'Es la última actividad',
     skipped: 'No se pudo reproducir «{{title}}» y seguimos con lo próximo.',
     readyBody: 'La rutina está lista. El navegador pide un toque más para empezar.',
+    clockRunning: 'La música está en pausa. El tiempo sigue corriendo.',
     restartBlock: 'Volver al comienzo de la actividad',
     skipBlock: 'Saltar a la próxima actividad',
     finish: 'Terminar entrenamiento',
