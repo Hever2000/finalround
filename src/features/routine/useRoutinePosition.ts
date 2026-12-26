@@ -7,5 +7,6 @@ export function useRoutinePosition(): RoutinePosition | null {
   const run = useRoutine((state) => state.run);
   const itemIndex = useRoutine((state) => state.itemIndex);
   const currentTime = useRoutine((state) => state.currentTime);
-  return started ? routinePosition(run, itemIndex, currentTime) : null;
+  const blockElapsedSec = useRoutine((state) => state.blockElapsedSec);
+  return started ? routinePosition(run, itemIndex, currentTime, blockElapsedSec) : null;
 }

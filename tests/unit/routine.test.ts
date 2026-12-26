@@ -4,7 +4,7 @@ import {
   MAX_FINALS, MIN_DANCE_SEC, addFinal, blockSeconds, completeFinals, countFinals, createRoutine, danceLimits, finalPlaces, isSameFinal, isSamePlan, isUnconfigured, moveBlock, pickFinalSong, redistribute, removeBlock, replaceFinal,
   routineBalance, routineProblems, setDanceDuration, setFinals, setTotal, setWarmup, toggleDance, type DanceBlock, type RoutinePlan,
 } from '@/domain/routine';
-import { firstItemOf, nextBlockItem, planRun, routinePosition, type RoutineRun } from '@/domain/routineRun';
+import { carryOver, firstItemOf, nextBlockItem, planRun, planUpcoming, replaceUpcoming, routinePosition, type RoutineRun } from '@/domain/routineRun';
 import { applyDurationToAll, createSetup, setupSeconds, type SimulationSetup } from '@/domain/simulation';
 import { planSongs } from '@/domain/songPlan';
 import { buildTimeline } from '@/domain/timeline';
@@ -325,15 +325,42 @@ describe('posición durante la rutina', () => {
   });
 
   it('informa actividad, canción, restante, siguiente y progreso', () => {
-    expect(routinePosition(run, 0, 30)).toMatchObject({
+    expect(routinePosition(run, 0, 30, 30)).toMatchObject({
       blockIndex: 0, block: { kind: 'warmup' }, nextBlock: { id: 'samba' }, song: { trackId: 'w2' }, nextSong: { trackId: 'w1' },
       blockRemainingSec: 120, blockSec: 150, elapsedSec: 30, totalSec: 1050,
     });
-    expect(routinePosition(run, 3, 50)).toMatchObject({ blockRemainingSec: 50, nextSong: null, nextBlock: { kind: 'final' }, elapsedSec: 400 });
-    expect(routinePosition(run, 4, 115)).toMatchObject({
+    expect(routinePosition(run, 3, 50, 250)).toMatchObject({ blockRemainingSec: 50, nextSong: null, nextBlock: { kind: 'final' }, elapsedSec: 400 });
+    expect(routinePosition(run, 4, 115, 0)).toMatchObject({
       resting: true, song: { danceId: 'chaChaCha' }, nextSong: { danceId: 'samba' }, songRemainingSec: 7, blockRemainingSec: 485, nextBlock: null,
     });
-    expect(routinePosition(run, 4, 9999)?.progress).toBe(1);
-    expect(routinePosition({ blocks: [], items: [] }, 0, 0)).toBeNull();
+    expect(routinePosition(run, 4, 9999, 0)?.progress).toBe(1);
+    expect(routinePosition({ blocks: [], items: [], blockSec: [] }, 0, 0, 0)).toBeNull();
+  });
+
+  it('el tiempo del ritmo va con el reloj, no con la canción', () => {
+    expect(routinePosition(run, 2, 20, 120)).toMatchObject({ blockRemainingSec: 180, songRemainingSec: 180, elapsedSec: 270 });
+    expect(routinePosition(run, 2, 20, 999)).toMatchObject({ blockRemainingSec: 0, elapsedSec: 450 });
+  });
+
+  it('lo que le queda a una actividad pasa al próximo ritmo; sin ninguno, el total se acorta', () => {
+    // El calentamiento dejó 40 s: van a Samba.
+    expect(carryOver(run, 0, 40)).toMatchObject({ to: 1, run: { blockSec: [110, 340, 600] } });
+    // Después de Samba solo queda la final, que no se estira.
+    expect(carryOver(run, 1, 40)).toMatchObject({ to: -1, run: { blockSec: [150, 260, 600] } });
+    // Una final en el medio no frena el traspaso.
+    const moved = { ...run, blocks: [run.blocks[1]!, run.blocks[2]!, { ...run.blocks[1]!, id: 'rumba' }], blockSec: [300, 600, 300] };
+    expect(carryOver(moved, 0, 240).run.blockSec).toEqual([60, 600, 540]);
+  });
+
+  it('completa con las que menos sonaron y conserva lo que no cambió', () => {
+    const three = [song('a', 'samba'), song('b', 'samba'), song('c', 'samba')];
+    const samba = planRun({ totalSec: 500, blocks: [{ id: 'samba', kind: 'dance', danceId: 'samba', durationSec: 400 }], customTimes: false }, three, () => 0);
+    const [first, second] = samba.items;
+    const longer = planUpcoming(samba, 0, 500, three, () => 0);
+    expect(longer[0]).toBe(second);
+    expect(new Set([first, ...longer.slice(0, 2)].map((item) => item?.kind === 'song' && item.song.trackId)).size).toBe(3);
+    expect(longer.reduce((sum, { seconds }) => sum + seconds, 0)).toBe(500);
+    expect(planUpcoming(samba, 0, 10, three, () => 0)).toEqual([]);
+    expect(replaceUpcoming(samba, 0, longer).items).toEqual([first, ...longer]);
   });
 });

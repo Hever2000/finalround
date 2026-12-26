@@ -6,6 +6,7 @@ import type { RoutinePosition, RoutineRun } from '@/domain/routineRun';
 import { Button, IconButton } from '@/ui/Button';
 import { CloseIcon, NextIcon, PlayIcon, PreviousIcon } from '@/ui/icons';
 import { SegmentedProgress } from '@/ui/SegmentedProgress';
+import { SpeedControl } from '@/ui/SpeedControl';
 import { ConfirmSheet } from '@/ui/Sheet';
 import { TogglePlayback } from '@/ui/TogglePlayback';
 import { routine, useRoutine } from '../routine';
@@ -17,11 +18,12 @@ import { ActivityArt } from './ActivityArt';
 export function RunningView({ onCancel }: { onCancel: () => void }) {
   const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
-  const { phase, name, run, playing, mono, restSoundFailed, skipped } = useRoutine((state) => state);
+  const { phase, name, run, playing, rate, mono, restSoundFailed, skipped } = useRoutine((state) => state);
   const position = useRoutinePosition();
   const itemName = useItemName(run);
   if (!position) return null;
   const waitingForTap = phase === 'ready';
+  const isFinal = position.block.kind === 'final';
   return (
     <div className="mx-auto max-w-xl">
       {name && <p className="mb-3 truncate text-sm font-medium text-muted">{name}</p>}
@@ -35,10 +37,11 @@ export function RunningView({ onCancel }: { onCancel: () => void }) {
       </p>
       <SegmentedProgress
         label={t('routine.overall')}
-        segments={run.blocks.map((block, index) => ({
-          seconds: run.items.reduce((sum, item) => sum + (item.block === index ? item.seconds : 0), 0),
-          tone: block.kind === 'dance' ? block.danceId : null,
-        }))}
+        segments={run.blocks.flatMap((block, index) => {
+          const seconds = run.blockSec[index] ?? 0;
+          // Una actividad salteada apenas empezó no ocupa lugar.
+          return seconds > 0 ? [{ seconds, tone: block.kind === 'dance' ? block.danceId : null }] : [];
+        })}
         currentTime={position.elapsedSec}
       />
       {skipped && (
@@ -68,6 +71,16 @@ export function RunningView({ onCancel }: { onCancel: () => void }) {
           <IconButton label={t('routine.skipBlock')} onClick={() => routine.skipBlock()}>
             <NextIcon className="size-7" />
           </IconButton>
+        </div>
+      )}
+      {!waitingForTap && !isFinal && (
+        <div className="mt-4">
+          {!playing && (
+            <p role="status" className="mb-2 text-center text-sm text-muted">
+              {t('routine.clockRunning')}
+            </p>
+          )}
+          <SpeedControl rate={rate} target={routine} />
         </div>
       )}
 
@@ -131,7 +144,7 @@ function CurrentActivity({ run, position }: ActivityProps) {
 function NextActivity({ run, position: { nextBlock } }: ActivityProps) {
   const { t } = useTranslation();
   const nameOf = useBlockName(run.blocks);
-  const seconds = run.items.reduce((sum, item) => sum + (run.blocks[item.block] === nextBlock ? item.seconds : 0), 0);
+  const seconds = nextBlock ? (run.blockSec[run.blocks.indexOf(nextBlock)] ?? 0) : 0;
   return (
     <div className="mt-6 border-t border-line pt-4">
       <p className="text-sm text-muted">{t('simulator.next')}</p>

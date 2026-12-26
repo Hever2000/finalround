@@ -6,6 +6,7 @@ import { RenderError, type RenderRequest, type RenderedSimulation } from '@/core
 import { dayOf } from '@/domain/calendar';
 import type { DanceId } from '@/domain/dances';
 import { addFinal, createRoutine, setWarmup, toggleDance, type RoutinePlan } from '@/domain/routine';
+import { RATE_SETTLE_MS } from '@/domain/playbackRate';
 import { createSetup, applyDurationToAll } from '@/domain/simulation';
 import { buildTimeline } from '@/domain/timeline';
 import type { Track } from '@/domain/track';
@@ -117,6 +118,7 @@ beforeEach(() => {
     describe: ({ song: { title }, resting }) => ({ title: resting ? 'Descanso' : title, artist: '', album: '', artwork: [] }),
     keepScreenAwake: keepAwake,
     random: () => 0,
+    now: () => clock,
   });
 });
 
@@ -133,7 +135,7 @@ async function start(routinePlan = plan) {
 /** Suena un rato. */
 function play(seconds: number) {
   clock += seconds * 1000;
-  audio.advanceTo(audio.currentTime + seconds);
+  audio.advanceTo(audio.currentTime + seconds * audio.playbackRate);
 }
 
 /** El archivo ya preparado no se puede abrir. */
@@ -143,7 +145,7 @@ function breakFile(name: string) {
 
 /** Suena hasta el final. El elemento siguiente ya tiene que estar cargado al volver. */
 function playOut() {
-  clock += (audio.duration - audio.currentTime) * 1000;
+  clock += ((audio.duration - audio.currentTime) / audio.playbackRate) * 1000;
   audio.finish();
 }
 
@@ -185,15 +187,15 @@ it('pasa sola por calentamiento, canción entera, corte y final, sin esperar nad
   expect(engine.activeOwner).toBe('library');
 });
 
-it('pausa y reanuda en el mismo punto; en pausa la pantalla puede apagarse', async () => {
+it('pausa y reanuda la música en el mismo punto, con la pantalla encendida', async () => {
   await start();
   play(20);
   controller.toggle();
   expect(audio.paused).toBe(true);
-  expect(allowSleep).toHaveBeenCalledOnce();
-  clock += 600_000;
+  expect(allowSleep).not.toHaveBeenCalled();
+  clock += 30_000;
   controller.toggle();
-  expect(state()).toMatchObject({ playing: true, itemIndex: 0, currentTime: 20 });
+  expect(state()).toMatchObject({ playing: true, itemIndex: 0, currentTime: 20, blockElapsedSec: 50 });
 });
 
 it('entre una actividad y otra la pantalla no se suelta', async () => {
@@ -252,6 +254,224 @@ describe('bloques', () => {
   });
 });
 
+/** Dos ritmos con tres canciones de 100 s cada uno. */
+const danceTracks = (['samba', 'chaChaCha'] as const).flatMap((id) => [1, 2, 3].map((n) => song(`${id}-${n}`, id)));
+const twoDances = (seconds: number): RoutinePlan =>
+  lasting(toggleDance(toggleDance(createRoutine(), 'samba', danceTracks), 'chaChaCha', danceTracks), seconds);
+const startDances = async (seconds: number) => {
+  controller.start(twoDances(seconds), null, danceTracks);
+  await settle();
+};
+/** Música programada desde lo que suena hasta el final de la actividad. */
+const musicLeft = () => {
+  const { run, itemIndex, currentTime } = state();
+  const block = run.items[itemIndex]!.block;
+  return run.items.slice(itemIndex).reduce((sum, item) => sum + (item.block === block ? item.seconds : 0), 0) - currentTime;
+};
+const left = () => state().run.blockSec[state().run.items[state().itemIndex]!.block]! - state().blockElapsedSec;
+const current = () => state().run.items[state().itemIndex]!;
+
+describe('el tiempo sigue aunque la música no', () => {
+  it('en pausa corre, y al reanudar la música vuelve a terminar justo', async () => {
+    await startDances(300);
+    play(20);
+    controller.toggle();
+    clock += 60_000;
+    controller.toggle();
+    await settle();
+    expect(left()).toBe(220);
+    expect(musicLeft()).toBeCloseTo(220);
+    for (let songs = 0; current().block === 0; songs += 1) {
+      expect(songs).toBeLessThan(5);
+      playOut();
+      await settle();
+    }
+    expect(clock).toBe(1_000_000 + 300_000);
+    expect(state().run.blockSec).toEqual([300, 300]);
+  });
+
+  it('si el tiempo se cumple en pausa, lo que sigue empieza solo y con música', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      await startDances(100);
+      play(20);
+      controller.toggle();
+      clock += 79_000;
+      vi.advanceTimersByTime(500);
+      expect(state()).toMatchObject({ playing: false, itemIndex: 0, blockElapsedSec: 99 });
+      clock += 2000;
+      vi.advanceTimersByTime(500);
+      expect(sounding()).toMatch(/^chaChaCha/);
+      expect(state()).toMatchObject({ playing: true, blockElapsedSec: 0 });
+      controller.finish();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('si la app estuvo suspendida, el toque de reanudar arranca lo que sigue', async () => {
+    await startDances(100);
+    controller.toggle();
+    clock += 600_000;
+    controller.toggle();
+    expect(current().block).toBe(1);
+    expect(state()).toMatchObject({ playing: true, blockElapsedSec: 0 });
+  });
+
+  it('si la canción ya no entra, pasa cerca del final a la que termina con fade', async () => {
+    await startDances(100);
+    play(20);
+    controller.toggle();
+    clock += 40_000;
+    controller.toggle();
+    await settle();
+    // Quedan 40 s: la canción termina en 60.
+    expect(render.mock.lastCall![0].songs[0]!.playsSec).toBe(60);
+    const before = sounding();
+    expect(before).not.toMatch(/^corte/);
+    play(33);
+    expect(sounding()).toBe(`corte-${before}`);
+    await settle();
+    expect(state()).toMatchObject({ playing: true, currentTime: 53 });
+    playOut();
+    await settle();
+    expect(current().block).toBe(1);
+    expect(clock).toBe(1_000_000 + 100_000);
+  });
+
+  it('sin poder grabar el fade, corta igual al cumplirse el tiempo', async () => {
+    await startDances(100);
+    render.mockRejectedValue(new RenderError({ kind: 'space' }));
+    controller.toggle();
+    clock += 40_000;
+    controller.toggle();
+    await settle();
+    play(59);
+    expect(current().block).toBe(0);
+    play(1);
+    expect(current().block).toBe(1);
+    expect(state()).toMatchObject({ phase: 'running', playing: true });
+  });
+
+  it('en una final la pausa frena todo', async () => {
+    await start(plan);
+    controller.skipBlock();
+    controller.skipBlock();
+    await settle();
+    expect(sounding()).toBe('final');
+    play(10);
+    controller.toggle();
+    expect(allowSleep).toHaveBeenCalledOnce();
+    clock += 600_000;
+    controller.toggle();
+    expect(state()).toMatchObject({ playing: true, currentTime: 10 });
+    expect(sounding()).toBe('final');
+  });
+});
+
+const speed = async (rate: number) => {
+  controller.setRate(rate);
+  controller.commitRate();
+  await settle();
+};
+
+describe('velocidad', () => {
+  it.each([1.25, 0.8])('a %f el ritmo dura lo mismo y la música se ajusta', async (rate) => {
+    await startDances(300);
+    play(20);
+    await speed(rate);
+    expect(audio.playbackRate).toBe(rate);
+    expect(left()).toBe(280);
+    expect(musicLeft() / rate).toBeCloseTo(280);
+    for (let songs = 0; current().block === 0; songs += 1) {
+      expect(songs).toBeLessThan(6);
+      expect(audio.playbackRate).toBe(rate);
+      playOut();
+      await settle();
+    }
+    expect(clock).toBeCloseTo(1_000_000 + 300_000, -1);
+    // El próximo ritmo empieza normal.
+    expect(state().rate).toBe(1);
+    expect(audio.playbackRate).toBe(1);
+  });
+
+  it('un arrastre se aplica una vez, y no toca las finales', async () => {
+    await start();
+    for (const rate of [1.1, 1.2, 1.3]) controller.setRate(rate);
+    expect(audio.playbackRate).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, RATE_SETTLE_MS + 60));
+    expect(audio.rateWritesWhilePlaying).toEqual([1.3]);
+    controller.skipBlock();
+    controller.skipBlock();
+    controller.setRate(1.4);
+    controller.commitRate();
+    expect(state().rate).toBe(1);
+    expect(audio.playbackRate).toBe(1);
+  });
+});
+
+describe('tiempo de lo salteado', () => {
+  it('se suma al próximo ritmo, que empieza en el acto y tiene canciones para llenarlo', async () => {
+    await startDances(300);
+    play(60);
+    controller.skipBlock();
+    expect(sounding()).toMatch(/^chaChaCha/);
+    expect(audio.paused).toBe(false);
+    expect(state().run.blockSec).toEqual([60, 540]);
+    await settle();
+    expect(musicLeft()).toBeCloseTo(540);
+    for (let songs = 0; state().phase === 'running'; songs += 1) {
+      expect(songs).toBeLessThan(8);
+      playOut();
+      await settle();
+    }
+    expect(state().phase).toBe('finished');
+    expect(clock).toBe(1_000_000 + 600_000);
+    expect(state().workout).toMatchObject({ totalSec: 600, completed: false });
+  });
+
+  it('una canción que estaba cortada suena entera si ahora entra', async () => {
+    await startDances(60);
+    controller.skipBlock();
+    expect(sounding()).toMatch(/^chaChaCha/);
+    expect(state().run.blockSec).toEqual([0, 120]);
+    await settle();
+    expect(musicLeft()).toBeCloseTo(120);
+  });
+
+  it('en pausa también cuenta lo que ya pasó', async () => {
+    await startDances(300);
+    controller.toggle();
+    clock += 100_000;
+    controller.skipBlock();
+    expect(state().run.blockSec).toEqual([100, 500]);
+    expect(audio.paused).toBe(true);
+  });
+
+  it('una canción borrada mientras tanto no lo frena', async () => {
+    await startDances(100);
+    const opening = state().run.items.find(({ block }) => block === 1)!;
+    const used = opening.kind === 'song' ? opening.song.trackId : '';
+    const gone = danceTracks.find(({ id, danceId }) => danceId === 'chaChaCha' && id !== used)!.id;
+    getBlob.mockImplementation(async (id) => (id === gone ? null : named(id, 100)));
+    controller.skipBlock();
+    await settle();
+    expect(musicLeft()).toBeCloseTo(200);
+    expect(state().run.items.some((item) => item.kind === 'song' && item.block === 1 && item.song.trackId === gone)).toBe(false);
+  });
+
+  it('borra todas las grabaciones al terminar, también las de los reajustes', async () => {
+    await startDances(250);
+    for (const rate of [1.2, 0.7, 1.4]) await speed(rate);
+    controller.skipBlock();
+    controller.finish();
+    await settle();
+    const made = await Promise.allSettled(render.mock.results.map(({ value }) => value));
+    expect(discard).toHaveBeenCalledTimes(made.length);
+  });
+});
+
 describe('historial', () => {
   it('completa: suma cada baile, los de la final también; sin descansos ni calentamiento', async () => {
     await start();
@@ -281,7 +501,7 @@ describe('historial', () => {
     await settle();
     play(30);
     controller.toggle();
-    clock += 300_000;
+    clock += 30_000;
     controller.toggle();
     mediaActions.get('seekto')!({ seekTime: 80 });
     play(10);

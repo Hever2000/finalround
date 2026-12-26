@@ -20,16 +20,13 @@ import {
   type QueueItem,
   type QueueState,
 } from '@/domain/queue';
+import { RATE_SETTLE_MS, toRate } from '@/domain/playbackRate';
 import { songContent } from '@/domain/soundContent';
 import type { Track } from '@/domain/track';
 
-export const MIN_RATE = 0.5;
-export const MAX_RATE = 1.5;
 /** Pasado este punto, "anterior" vuelve al comienzo del tema. */
 const RESTART_THRESHOLD_SEC = 3;
 const SAVE_INTERVAL_MS = 5000;
-/** Quietud que da por elegida una velocidad, si el control no se soltó antes. */
-export const RATE_SETTLE_MS = 300;
 
 export type PlayerNotice =
   | { kind: 'missing' | 'unplayable'; title: string }
@@ -174,7 +171,7 @@ export class PlayerController {
    * velocidad del elemento corta el sonido (WebKit 163433).
    */
   setRate(rate: number): void {
-    this.store.setState({ rate: Math.round(Math.max(MIN_RATE, Math.min(MAX_RATE, rate)) * 100) / 100 });
+    this.store.setState({ rate: toRate(rate) });
     this.session.slideRate(this.state.rate);
     this.cancelRateTimer();
     this.rateTimer = setTimeout(() => this.commitRate(), RATE_SETTLE_MS);

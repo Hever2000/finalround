@@ -1,8 +1,9 @@
 import type { DanceId } from './dances';
 import { tracksOfDance } from './library';
+import { shuffled } from './queue';
 import { isPlayable, warmupTracks, type RoutineBlock, type RoutinePlan } from './routine';
 import { planSimulation, setupSeconds, type Random, type SimulationPlan, type SimulationSong } from './simulation';
-import { planSongs } from './songPlan';
+import { planSongs, type PlannedSong } from './songPlan';
 import { positionAt, type Timeline, type TimelineSegment } from './timeline';
 import type { Track } from './track';
 
@@ -17,13 +18,18 @@ interface RunItemBase {
 
 /** Lo que suena de una sola vez: una canción o una final entera. */
 export type RunItem =
-  | (RunItemBase & { kind: 'song'; song: RoutineSong; cut: boolean })
+  | SongItem
   /** `timeline` llega al preparar la final. */
   | (RunItemBase & { kind: 'final'; plan: SimulationPlan; timeline: Timeline | null });
+
+/** `seconds` es música: a otra velocidad, ocupa más o menos tiempo. */
+export type SongItem = RunItemBase & { kind: 'song'; song: RoutineSong; cut: boolean };
 
 export interface RoutineRun {
   blocks: readonly RoutineBlock[];
   items: readonly RunItem[];
+  /** Tiempo real de cada bloque. No depende de lo que duren sus canciones. */
+  blockSec: readonly number[];
 }
 
 const toSong = (track: Track, playsSec: number): RoutineSong => ({
@@ -35,6 +41,18 @@ const toSong = (track: Track, playsSec: number): RoutineSong => ({
   playsSec,
 });
 
+const toItem = (block: number, { track, playsSec, cut }: PlannedSong): SongItem => ({
+  kind: 'song',
+  block,
+  seconds: playsSec,
+  song: toSong(track, playsSec),
+  cut,
+});
+
+/** Lo que duran los bloques cuando nada los altera: la suma de lo que suena. */
+export const secondsPerBlock = (blocks: readonly RoutineBlock[], items: readonly RunItem[]): number[] =>
+  blocks.map((_, index) => secondsOf(items.filter(({ block }) => block === index)));
+
 /** Elige las canciones de cada bloque. */
 export function planRun({ blocks }: RoutinePlan, tracks: readonly Track[], random: Random = Math.random): RoutineRun {
   const items = blocks.flatMap((block, index): RunItem[] => {
@@ -42,22 +60,87 @@ export function planRun({ blocks }: RoutinePlan, tracks: readonly Track[], rando
       const plan = planSimulation(block.setup, tracks);
       return [{ kind: 'final', block: index, seconds: setupSeconds(block.setup, tracks), plan, timeline: null }];
     }
-    const songs =
-      block.kind === 'dance'
-        ? planSongs(tracksOfDance(tracks, block.danceId).filter(isPlayable), block.durationSec, random)
-        : planSongs(warmupTracks(block, tracks), block.durationSec, null);
-    return songs.map(({ track, playsSec, cut }) => ({
-      kind: 'song',
-      block: index,
-      seconds: playsSec,
-      song: toSong(track, playsSec),
-      cut,
-    }));
+    const songs = planSongs(songsFor(block, tracks), block.durationSec, block.kind === 'dance' ? random : null);
+    return songs.map((song) => toItem(index, song));
   });
-  return { blocks, items };
+  return { blocks, items, blockSec: secondsPerBlock(blocks, items) };
 }
 
-const secondsOf = (items: readonly RunItem[]) => items.reduce((sum, { seconds }) => sum + seconds, 0);
+/** Las que pueden sonar en un bloque. El calentamiento conserva el orden elegido. */
+function songsFor(block: RoutineBlock | undefined, tracks: readonly Track[]): Track[] {
+  if (block?.kind === 'dance') return tracksOfDance(tracks, block.danceId).filter(isPlayable);
+  return block?.kind === 'warmup' ? warmupTracks(block, tracks) : [];
+}
+
+/** Con menos que esto por delante no se empieza otra canción: ese tiempo pasa al ritmo siguiente. */
+export const MIN_FILL_SEC = 15;
+
+/** Si el bloque tiene con qué llenar `musicSec` más. */
+export const canFill = ({ blocks }: RoutineRun, block: number, musicSec: number, tracks: readonly Track[]): boolean =>
+  musicSec >= MIN_FILL_SEC && songsFor(blocks[block], tracks).length > 0;
+
+/**
+ * Lo que sigue a la canción actual para llenar `musicSec` de música. Conserva lo
+ * que ya estaba elegido y completa con las que menos sonaron en el bloque.
+ */
+export function planUpcoming(run: RoutineRun, itemIndex: number, musicSec: number, tracks: readonly Track[], random: Random): SongItem[] {
+  const block = run.items[itemIndex]!.block;
+  if (!canFill(run, block, musicSec, tracks)) return [];
+  const pool = songsFor(run.blocks[block], tracks);
+  const byId = new Map(pool.map((track) => [track.id, track]));
+  const inBlock = run.items.flatMap((item, index) => (item.kind === 'song' && item.block === block ? [{ item, index }] : []));
+  const upcoming = inBlock.filter(({ index }) => index > itemIndex);
+  const kept = upcoming.flatMap(({ item }) => byId.get(item.song.trackId) ?? []);
+  const plays = (track: Track) => inBlock.filter(({ item }) => item.song.trackId === track.id).length;
+  const most = Math.max(...pool.map(plays));
+  const rested = pool.filter((track) => plays(track) < most);
+  const isDance = run.blocks[block]!.kind === 'dance';
+  const current = run.items[itemIndex]!;
+  const planned = planSongs(pool, musicSec, isDance ? random : null, {
+    first: [...kept, ...(isDance ? shuffled(rested, random) : rested)],
+    previous: current.kind === 'song' ? byId.get(current.song.trackId) : undefined,
+  });
+  // Lo que no cambió sigue siendo el mismo elemento: su audio ya está preparado.
+  const spare = upcoming.map(({ item }) => item);
+  return planned.map((song) => {
+    const same = spare.findIndex(
+      (item) => item.song.trackId === song.track.id && item.cut === song.cut && Math.abs(item.seconds - song.playsSec) < 0.05,
+    );
+    return same === -1 ? toItem(block, song) : spare.splice(same, 1)[0]!;
+  });
+}
+
+/** Cambia lo que falta sonar del bloque actual. Lo demás queda igual. */
+export function replaceUpcoming(run: RoutineRun, itemIndex: number, upcoming: readonly RunItem[]): RoutineRun {
+  const block = run.items[itemIndex]?.block;
+  const rest = run.items.slice(itemIndex + 1).filter((item) => item.block !== block);
+  return { ...run, items: [...run.items.slice(0, itemIndex + 1), ...upcoming, ...rest] };
+}
+
+/** La misma canción, hasta `seconds`. */
+export const cutSong = (item: SongItem, seconds: number): SongItem => ({
+  ...item,
+  seconds,
+  cut: true,
+  song: { ...item.song, durationSec: seconds, playsSec: seconds },
+});
+
+/** La canción completa, desde su archivo. */
+export const wholeSong = (item: SongItem, track: Track): SongItem => toItem(item.block, { track, playsSec: track.durationSec, cut: false });
+
+/**
+ * Cierra un bloque antes de tiempo: lo que le quedaba pasa al próximo ritmo, y el
+ * total no cambia. Las finales y el calentamiento no se estiran: si no queda
+ * ningún ritmo, el entrenamiento termina antes.
+ */
+export function carryOver(run: RoutineRun, block: number, leftSec: number): { run: RoutineRun; to: number } {
+  const to = run.blocks.findIndex(({ kind }, index) => index > block && kind === 'dance');
+  const blockSec = run.blockSec.map((seconds, index) => (index === block ? Math.max(0, seconds - leftSec) : index === to ? seconds + leftSec : seconds));
+  return { run: { ...run, blockSec }, to };
+}
+
+const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
+const secondsOf = (items: readonly RunItem[]) => sum(items.map(({ seconds }) => seconds));
 
 export const firstItemOf = ({ items }: RoutineRun, block: number): number => items.findIndex((item) => item.block === block);
 
@@ -89,25 +172,28 @@ export interface RoutinePosition {
   progress: number;
 }
 
-/** Todo sale de la posición del audio: no hay temporizadores. `null` si no hay nada que mostrar. */
-export function routinePosition(run: RoutineRun, itemIndex: number, currentTime: number): RoutinePosition | null {
-  const { blocks, items } = run;
+/**
+ * Un ritmo o el calentamiento avanzan con el reloj (`blockElapsedSec`), suene o no
+ * la música; una final, con su audio. `null` si no hay nada que mostrar.
+ */
+export function routinePosition(run: RoutineRun, itemIndex: number, currentTime: number, blockElapsedSec: number): RoutinePosition | null {
+  const { blocks, items, blockSec } = run;
   const item = items[itemIndex];
   const block = item && blocks[item.block];
   if (!item || !block) return null;
   const played = Math.max(0, Math.min(currentTime, item.seconds));
-  const elapsedSec = secondsOf(items.slice(0, itemIndex)) + played;
-  const totalSec = secondsOf(items);
-  const inBlock = items.filter((other) => other.block === item.block);
-  const later = items.slice(itemIndex + 1).filter((other) => other.block === item.block);
+  const budget = blockSec[item.block] ?? 0;
+  const inBlock = Math.max(0, Math.min(item.kind === 'final' ? played : blockElapsedSec, budget));
+  const elapsedSec = sum(blockSec.slice(0, item.block)) + inBlock;
+  const totalSec = sum(blockSec);
   const nextItem = items[nextBlockItem(run, itemIndex)];
-  const following = later[0];
+  const following = items[itemIndex + 1]?.block === item.block ? items[itemIndex + 1] : undefined;
   const common = {
     blockIndex: item.block,
     block,
     nextBlock: (nextItem && blocks[nextItem.block]) ?? null,
-    blockRemainingSec: item.seconds - played + secondsOf(later),
-    blockSec: secondsOf(inBlock),
+    blockRemainingSec: budget - inBlock,
+    blockSec: budget,
     elapsedSec,
     totalSec,
     progress: totalSec > 0 ? elapsedSec / totalSec : 0,
