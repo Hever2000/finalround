@@ -90,6 +90,11 @@ test('sin base, o si la base falla, responde 503', async () => {
   expect((await send(valid, { env: { DB: failing } })).status).toBe(503);
 });
 
+test('sin la tabla responde 503 también a un cuerpo inválido: así lo nota la publicación', async () => {
+  sqlite.run('DROP TABLE usage');
+  expect((await send({})).status).toBe(503);
+});
+
 test('las métricas siguen las definiciones', () => {
   add('A', 'ios', 1, '2027-01-01', '2027-01-08');
   // Día 13: todavía cuenta como regreso. El 14 ya no.

@@ -144,6 +144,20 @@ test.each([
   expect(sent()).toHaveLength(2);
 });
 
+test('un envío colgado se corta y no frena los siguientes', async () => {
+  const limit = new AbortController();
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+  fetchMock.mockImplementationOnce(
+    (_, init) => new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('cortado')))),
+  );
+  await openAndAccept();
+  limit.abort();
+  await flush();
+  comeBack();
+  await flush();
+  expect(sent()).toHaveLength(2);
+});
+
 test('volver dos veces con un envío en curso no lo repite', async () => {
   await open();
   usage.usageNoticeShown();
@@ -170,7 +184,7 @@ test('apagarlo borra el número y encenderlo crea otro', async () => {
   expect(sent()[1].id).not.toBe(sent()[0].id);
 });
 
-test('apagarlo y encenderlo con un envío en curso no recupera el número viejo', async () => {
+test('apagarlo con un envío en curso no recupera el número viejo', async () => {
   let finish!: (response: Response) => void;
   fetchMock.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
   await open();

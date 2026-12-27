@@ -132,15 +132,15 @@ Para prepararlo, una sola vez y **antes** de publicar la versión 0.8.0, en el p
 2. En la consola de esa base, ejecutar `metrics/schema.sql`.
 3. En Workers & Pages → `finalround` → Settings → Bindings → Add → D1 database: nombre `DB`, base `finalround-uso`, en Production. Se aplica en la publicación siguiente.
 
-Si falta la conexión, la app funciona igual, pero no cuenta y Actions termina con un error.
+Si falta la conexión o la tabla, la app funciona igual, pero no cuenta y Actions termina con un error.
 
 Para ver los números, pegá `metrics/queries.sql` en la consola de D1:
 
 | Columna | Qué cuenta |
 |---|---|
 | `installs` | Instalaciones que se abrieron alguna vez como app |
-| `active_today`, `active_7`, `active_30` | Las que se usaron hoy, en los últimos 7 días y en los últimos 30 |
-| `returned_pct` | Porcentaje que volvió entre el día 7 y el 13. Vacío hasta que alguna cumpla 14 días |
+| `active_today`, `active_7`, `active_30` | Las que se abrieron como app instalada hoy, en los últimos 7 días y en los últimos 30 |
+| `returned_pct` | Porcentaje que volvió a abrirse como app instalada entre el día 7 y el 13. Vacío hasta que alguna cumpla 14 días |
 | `ios`, `android`, `other` | Instalaciones por sistema |
 | `browser_only` | Navegadores que nunca la abrieron instalada |
 

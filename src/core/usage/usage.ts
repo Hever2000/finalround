@@ -11,6 +11,9 @@ const HOSTNAME = 'finalround.pages.dev';
  */
 const KEY = 'finalround.usage';
 
+/** Un envío colgado no puede frenar los siguientes. */
+const TIMEOUT_MS = 10_000;
+
 interface UsageState {
   /** El aviso ya se mostró. Antes de eso no se envía nada. */
   noticed: boolean;
@@ -81,6 +84,7 @@ async function post(body: object): Promise<boolean> {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     return response.status === 204;
   } catch {

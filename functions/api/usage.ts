@@ -51,13 +51,16 @@ function parse(text: string): Usage | null {
 const reply = (status: number) => new Response(null, { status });
 
 export async function onRequestPost({ request, env }: Context): Promise<Response> {
-  // Primero la base: así, al publicar, un 400 prueba que está conectada.
   if (!env.DB) return reply(503);
   if (request.headers.get('Origin') !== new URL(request.url).origin) return reply(403);
   const usage = parse(await request.text());
-  if (!usage) return reply(400);
   const day = new Date().toISOString().slice(0, 10);
   try {
+    if (!usage) {
+      // Así, al publicar, un 400 prueba que la base está conectada y tiene la tabla.
+      await env.DB.prepare('SELECT 1 FROM usage LIMIT 1').bind().run();
+      return reply(400);
+    }
     await env.DB.prepare(SAVE).bind(usage.id, day, Number(usage.installed), usage.platform, usage.version).run();
   } catch {
     return reply(503);
