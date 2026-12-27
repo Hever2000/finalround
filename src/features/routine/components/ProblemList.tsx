@@ -12,7 +12,7 @@ interface ProblemListProps {
 }
 
 /** Por qué todavía no se puede seguir, y qué hacer. */
-export function ProblemList({ routine: { plan, balance, problems }, only }: ProblemListProps) {
+export function ProblemList({ routine: { plan, library, balance, problems }, only }: ProblemListProps) {
   const { t } = useTranslation();
   const nameOf = useBlockName(plan.blocks);
   const shown = only ? problems.filter(({ kind }) => only.includes(kind)) : problems;
@@ -30,6 +30,14 @@ export function ProblemList({ routine: { plan, balance, problems }, only }: Prob
         });
       case 'noSongs':
         return t('routine.problems.noSongs', { dance: t(`dances.${problem.danceId}`) });
+      case 'playlistNoSongs': {
+        const block = plan.blocks.find(({ id }) => id === problem.blockId);
+        if (block?.kind !== 'playlist') return '';
+        const playlist = library.collections.find(({ id }) => id === block.origin.playlist.id);
+        const name = nameOf(block);
+        if (!playlist) return t('routine.problems.playlistGone', { name });
+        return t(block.whole ? 'routine.problems.playlistEmpty' : 'routine.problems.playlistNoneChosen', { name });
+      }
       case 'warmupNoSongs':
         return t('routine.problems.warmupNoSongs');
       case 'finalIncomplete': {

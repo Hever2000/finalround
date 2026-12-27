@@ -9,6 +9,7 @@ import { SegmentedProgress } from '@/ui/SegmentedProgress';
 import { SpeedControl } from '@/ui/SpeedControl';
 import { ConfirmSheet } from '@/ui/Sheet';
 import { TogglePlayback } from '@/ui/TogglePlayback';
+import { useFolderName } from '@/features/library';
 import { routine, useRoutine } from '../routine';
 import { useBlockName } from '../useBlockName';
 import { useItemName } from '../useItemName';
@@ -41,7 +42,7 @@ export function RunningView({ onCancel }: { onCancel: () => void }) {
         segments={run.blocks.flatMap((block, index) => {
           const seconds = run.blockSec[index] ?? 0;
           // Una actividad salteada apenas empezó no ocupa lugar.
-          return seconds > 0 ? [{ seconds, tone: block.kind === 'dance' ? block.danceId : null }] : [];
+          return seconds > 0 ? [{ seconds, tone: block.kind === 'dance' ? block.danceId : block.kind === 'playlist' ? 'folder' : null }] : [];
         })}
         currentTime={position.elapsedSec}
       />
@@ -121,11 +122,12 @@ interface ActivityProps {
 function CurrentActivity({ run, position }: ActivityProps) {
   const { t } = useTranslation();
   const nameOf = useBlockName(run.blocks);
+  const folderName = useFolderName();
   const { block, song, nextSong, resting, segment } = position;
   const isFinal = block.kind === 'final';
   const dance = isFinal ? song.danceId : block.kind === 'dance' ? block.danceId : null;
   const title = resting ? t('simulator.rest') : dance ? t(`dances.${dance}`) : nameOf(block);
-  const color = resting || !dance ? '' : getDance(dance).discipline === 'latin' ? 'text-latin' : 'text-standard';
+  const color = block.kind === 'playlist' ? 'text-folder' : resting || !dance ? '' : getDance(dance).discipline === 'latin' ? 'text-latin' : 'text-standard';
   const songLine = resting && nextSong?.danceId
     ? t('simulator.nextDance', { dance: t(`dances.${nextSong.danceId}`) })
     : [song.title, song.artist].filter(Boolean).join(' · ');
@@ -133,7 +135,10 @@ function CurrentActivity({ run, position }: ActivityProps) {
     <div className="flex items-center gap-4">
       <ActivityArt position={position} size="image" className="size-28 sm:size-36" />
       <div className="min-w-0 flex-1">
-        <p className="text-sm text-muted">{t('routine.activityOf', { current: position.blockIndex + 1, total: run.blocks.length })}</p>
+        <p className="text-sm break-words text-muted">
+          {t('routine.activityOf', { current: position.blockIndex + 1, total: run.blocks.length })}
+          {block.kind === 'playlist' && ` · ${folderName({ name: block.origin.folderName })}`}
+        </p>
         <div role="status">
           <h1 className={`mt-1 font-display text-4xl leading-none font-extrabold break-words ${color}`}>{title}</h1>
           <p className="mt-1.5 line-clamp-2 break-words text-muted">{songLine}</p>

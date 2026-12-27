@@ -112,6 +112,7 @@ App instalada. Rutina de 30 minutos: calentamiento de 5, dos ritmos con varias c
 | 4a.13 | Pausar un minuto, reanudar y escuchar el final del ritmo | Termina con fade, a tiempo. Anotar si se nota un corte unos segundos antes | | | | |
 | 4a.14 | Cambiar la velocidad de un ritmo y dejarlo terminar | Dura lo mismo que antes. El siguiente va a velocidad normal | | | | |
 | 4a.15 | Saltar un ritmo desde la pantalla bloqueada | El próximo suena en el acto y recibe el tiempo que faltaba | | | | |
+| 4a.16 | Rutina con un ritmo y una playlist propia, bloqueada de punta a punta | La música pasa sola de uno a la otra. En las estadísticas, cada uno tiene su tiempo | | | | |
 
 ## 4a bis. Tiempo de práctica
 
@@ -124,6 +125,18 @@ App instalada. Anotar el tiempo de **Estadísticas** antes y después, y compara
 | 4a.13 | Recibir una llamada en medio de una canción y retomar | La llamada no suma | | | | |
 | 4a.14 | Reproducir 5 minutos bloqueado y cerrar la app sin mirarla | Anotar cuánto falta | | | | |
 | 4a.15 | Mover con el dedo el tiempo de un ritmo hasta el tope y volver | Los demás ceden y vuelven a quedar como estaban. La página no se mueve | | | | |
+| 4a.16b | Reproducir desde una playlist propia 5 minutos bloqueado, y abrir Estadísticas | Los 5 minutos están en su carpeta | | | | |
+
+## 4a ter. Carpetas e Inicio
+
+App instalada.
+
+| # | Pasos | Esperado | A | B | C | D |
+|---|---|---|---|---|---|---|
+| 4a ter.1 | Actualizar la app con carpetas y playlists ya creadas | Están todas, con sus canciones, dentro de carpetas | | | | |
+| 4a ter.2 | En Editar Inicio, arrastrar con el dedo una playlist hasta el primer lugar | Se mueve sin desplazar la página, y sigue ahí al reabrir | | | | |
+| 4a ter.3 | Ordenar carpetas y playlists con el dedo | Igual que en Inicio | | | | |
+| 4a ter.4 | Elegir una portada desde Fotos, y otra desde la cámara | Queda derecha y centrada, y sigue al reabrir sin conexión | | | | |
 
 ## 4b. Animaciones
 

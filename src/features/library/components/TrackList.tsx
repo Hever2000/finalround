@@ -9,7 +9,7 @@ import { TrackRow } from './TrackRow';
 
 export interface TrackListProps {
   tracks: readonly Track[];
-  /** Colección que se está viendo, para poder quitar temas de ella. */
+  /** Playlist que se está viendo: se pueden quitar temas de ella, y lo que suene suma a su carpeta. */
   collectionId?: string;
   onMove?: (from: number, to: number) => void;
 }
@@ -27,7 +27,7 @@ export function TrackList({ tracks, collectionId, onMove }: TrackListProps) {
       track={track}
       isCurrent={track.id === currentTrackId}
       handle={handle}
-      onPlay={() => player.playTracks(ids, index)}
+      onPlay={() => player.playTracks(ids, index, { playlistId: collectionId })}
       onMore={() => setSelectedId(track.id)}
     />
   );

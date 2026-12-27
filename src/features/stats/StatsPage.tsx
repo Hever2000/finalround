@@ -18,12 +18,12 @@ import { Overall } from './components/Overall';
 export function StatsPage() {
   const { t } = useTranslation();
   const history = useLiveQuery(async () => ({ workouts: await listWorkouts(), today: dayOf(Date.now()) }), []);
-  const tracks = useLibrary()?.tracks;
+  const library = useLibrary();
   const training = useRoutineActive();
   const [chosen, setChosen] = useState<DayKey | null>(null);
   const days = useMemo(() => practiceByDay(history?.workouts ?? []), [history]);
   const stats = useMemo(() => overallStats(history?.workouts ?? []), [history]);
-  if (!history || !tracks) return null;
+  if (!history || !library) return null;
   const { workouts, today } = history;
   const selected = chosen ?? today;
 
@@ -39,10 +39,10 @@ export function StatsPage() {
         <div className="space-y-4">
           <Calendar days={days} today={today} selected={selected} onSelect={setChosen} />
           {/* El entrenamiento en curso se sigue escribiendo: borrarlo por la mitad dejaría un resumen falso. */}
-          <DayDetail day={selected} practice={days.get(selected)} onDelete={training && selected === today ? null : () => deleteDay(selected)} />
+          <DayDetail day={selected} practice={days.get(selected)} library={library} onDelete={training && selected === today ? null : () => deleteDay(selected)} />
         </div>
         {workouts.length > 0 ? (
-          <Overall stats={stats} tracks={tracks} />
+          <Overall stats={stats} library={library} />
         ) : (
           <EmptyState title={t('stats.empty')} body={t('stats.emptyBody')} art={<CalendarIcon className="size-10" />} />
         )}

@@ -1,4 +1,5 @@
 import type { DanceId } from './dances';
+import type { FolderOrigin } from './folder';
 import type { Timeline } from './timeline';
 
 /** Una canción, para contar cuánto y cuántas veces sonó. */
@@ -7,6 +8,8 @@ export interface HeardSong {
   title: string;
   /** Baile al que suma. `null`: solo cuenta para el total. */
   danceId: DanceId | null;
+  /** Carpeta propia a la que también suma. */
+  folder?: FolderOrigin;
 }
 
 export interface SoundSegment {
@@ -23,8 +26,8 @@ export interface SoundContent {
   isFinal: boolean;
 }
 
-export function songContent({ trackId, title, danceId }: HeardSong, durationSec: number): SoundContent {
-  return { segments: [{ song: { trackId, title, danceId }, startSec: 0, endSec: durationSec }], isFinal: false };
+export function songContent({ trackId, title, danceId, folder }: HeardSong, durationSec: number): SoundContent {
+  return { segments: [{ song: { trackId, title, danceId, ...(folder && { folder }) }, startSec: 0, endSec: durationSec }], isFinal: false };
 }
 
 export function finalContent(songs: readonly HeardSong[], { segments, sampleRate }: Timeline): SoundContent {

@@ -5,7 +5,8 @@ import { PracticeRecorder } from '@/core/practice/PracticeRecorder';
 import { RenderError, type RenderRequest, type RenderedSimulation } from '@/core/render';
 import { dayOf } from '@/domain/calendar';
 import type { DanceId } from '@/domain/dances';
-import { addFinal, createRoutine, setWarmup, toggleDance, type RoutinePlan } from '@/domain/routine';
+import type { PlaylistOrigin } from '@/domain/folder';
+import { addFinal, createRoutine, setWarmup, toggleDance, togglePlaylist, type RoutinePlan } from '@/domain/routine';
 import { RATE_SETTLE_MS } from '@/domain/playbackRate';
 import { createSetup, applyDurationToAll } from '@/domain/simulation';
 import { buildTimeline } from '@/domain/timeline';
@@ -35,7 +36,7 @@ const once = (title: string) => ({ title, plays: 1 });
 /** Un solo baile ocupa todo el tiempo de baile; acá hacen falta duraciones cortas. */
 const lasting = (current: RoutinePlan, durationSec: number): RoutinePlan => ({
   ...current,
-  blocks: current.blocks.map((block) => (block.kind === 'dance' ? { ...block, durationSec } : block)),
+  blocks: current.blocks.map((block) => (block.kind === 'dance' || block.kind === 'playlist' ? { ...block, durationSec } : block)),
 });
 
 /** Calentamiento 100 s, Tango 150 s (una entera y una cortada en 50) y una final de 140 s. */
@@ -97,6 +98,7 @@ beforeEach(() => {
     getTrack: async (id) => makeTrack({ id, title: id }),
     getBlob: async (id) => named(`cola-${id}`, 100),
     getCover: async () => null,
+    getOrigin: async () => undefined,
     loadState: async (): Promise<PlayerStateSnapshot | null> => null,
     saveState: async () => undefined,
   });
@@ -580,7 +582,7 @@ describe('historial', () => {
       await settle();
     }
     const summary = {
-      totalSec: 350, finals: 1, routineName: 'Martes', completed: true,
+      totalSec: 350, finals: 1, routineName: 'Martes', completed: true, folders: {},
       dances: { tango: 150, chaChaCha: 20, samba: 20, rumba: 20, pasoDoble: 20, jive: 20 },
     };
     expect(state().workout).toEqual(summary);
@@ -790,5 +792,75 @@ describe('convivencia', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:1');
     // Quedan listos el corte y la final.
     expect([...names.values()]).toEqual(['calor', 'tango', 'corte-tango', 'final']);
+  });
+});
+
+describe('playlists propias', () => {
+  const origin: PlaylistOrigin = { folderId: 'f', folderName: 'Shows', playlist: { id: 'p', name: 'Gala' } };
+  const library = [song('g1', null), song('g2', null), song('g-samba', 'samba'), song('tango', 'tango')];
+  const gala = (ids: string[], initial = createRoutine()) => togglePlaylist(initial, origin, ids, library);
+  const startWith = async (routinePlan: RoutinePlan) => {
+    controller.start(routinePlan, null, library);
+    await settle();
+  };
+
+  it('suma una sola vez a su carpeta y su playlist, y una Samba también a su baile', async () => {
+    await startWith(lasting(gala(['g-samba']), 100));
+    playOut();
+    await settle();
+    const expected = {
+      totalSec: 100, dances: { samba: 100 },
+      folders: { f: { name: 'Shows', seconds: 100, dances: { samba: 100 }, playlists: { p: { name: 'Gala', seconds: 100 } } } },
+    };
+    expect(state()).toMatchObject({ phase: 'finished', workout: { ...expected, completed: true } });
+    expect(saved()).toMatchObject({ ...expected, source: 'routine' });
+    expect(new Set(saveWorkout.mock.calls.map(([{ id }]) => id)).size).toBe(1);
+  });
+
+  it('sin baile, solo a la carpeta; el ritmo que sigue, solo a su baile', async () => {
+    await startWith(lasting(toggleDance(gala(['g1']), 'tango', library), 100));
+    playOut();
+    await settle();
+    expect(sounding()).toBe('tango');
+    playOut();
+    await settle();
+    expect(saved()).toMatchObject({ totalSec: 200, dances: { tango: 100 }, folders: { f: { seconds: 100, dances: {} } } });
+  });
+
+  it('cambiar la canción y la velocidad sigue contando para la playlist, y no sale de ella', async () => {
+    await startWith(lasting(gala(['g1', 'g2']), 300));
+    const first = sounding();
+    play(10);
+    // Se borró la playlist en Música: las canciones siguen, y la rutina también.
+    await controller.changeSong(library);
+    await settle();
+    expect([first, sounding()].toSorted()).toEqual(['g1', 'g2']);
+    controller.setRate(1.2);
+    controller.commitRate();
+    play(20);
+    await settle();
+    expect(audio.playbackRate).toBe(1.2);
+    controller.finish();
+    await settle();
+    const { folders, totalSec } = saved()!;
+    expect(totalSec).toBeGreaterThanOrEqual(30);
+    expect(folders.f).toMatchObject({ seconds: totalSec, playlists: { p: { name: 'Gala', seconds: totalSec } } });
+  });
+
+  it('saltear un ritmo le pasa el tiempo a la playlist', async () => {
+    await startWith(lasting(gala(['g1', 'g2'], toggleDance(createRoutine(), 'tango', library)), 200));
+    play(50);
+    controller.skipBlock();
+    expect(state().run.blockSec).toEqual([50, 350]);
+    expect(['g1', 'g2']).toContain(sounding());
+  });
+
+  it('en el calentamiento no suma a ninguna carpeta', async () => {
+    await startWith(lasting(setWarmup(gala(['g1']), { durationSec: 100, trackIds: ['g2'] }, library), 100));
+    playOut();
+    await settle();
+    playOut();
+    await settle();
+    expect(saved()).toMatchObject({ totalSec: 200, folders: { f: { seconds: 100 } } });
   });
 });

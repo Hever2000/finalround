@@ -2,20 +2,23 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dateOf, type DayKey } from '@/domain/calendar';
 import type { Practice } from '@/domain/stats';
+import type { Library } from '@/features/library';
 import { Button } from '@/ui/Button';
 import { ConfirmSheet } from '@/ui/Sheet';
 import { useDuration } from '../useDuration';
 import { DanceBars } from './DanceBars';
 import { Figure } from './Figure';
+import { GroupSplit } from './GroupSplit';
 
 interface DayDetailProps {
   day: DayKey;
   practice: Practice | undefined;
+  library: Library;
   /** `null`: ahora no se puede borrar. */
   onDelete: (() => void) | null;
 }
 
-export function DayDetail({ day, practice, onDelete }: DayDetailProps) {
+export function DayDetail({ day, practice, library, onDelete }: DayDetailProps) {
   const { t, i18n } = useTranslation();
   const duration = useDuration();
   const [confirming, setConfirming] = useState(false);
@@ -33,11 +36,19 @@ export function DayDetail({ day, practice, onDelete }: DayDetailProps) {
             <Figure label={t('stats.finals')} value={String(practice.finals)} />
             <Figure label={t('stats.completed')} value={String(practice.completed)} />
           </dl>
-          <h3 className="mt-5 mb-2 text-sm font-medium text-muted">{t('stats.byDance')}</h3>
-          {practice.dances.length > 0 ? (
-            <DanceBars label={t('stats.byDance')} dances={practice.dances} />
+          {practice.groups.length > 0 ? (
+            <>
+              <h3 className="mt-5 mb-3 text-sm font-medium text-muted">{t('stats.split')}</h3>
+              <GroupSplit practice={practice} library={library} />
+            </>
           ) : (
-            <p className="text-sm text-muted">{t('stats.noDanceTime')}</p>
+            <p className="mt-5 text-sm text-muted">{t('stats.noDanceTime')}</p>
+          )}
+          {practice.dances.length > 0 && (
+            <>
+              <h3 className="mt-5 mb-2 text-sm font-medium text-muted">{t('stats.byDance')}</h3>
+              <DanceBars label={t('stats.byDance')} dances={practice.dances} />
+            </>
           )}
           {onDelete && (
             <Button variant="plain" className="mt-3 -mb-2 -ml-4 text-sm text-muted" onClick={() => setConfirming(true)}>

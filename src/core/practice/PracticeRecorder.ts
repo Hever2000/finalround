@@ -1,8 +1,9 @@
 import type { AudioEngine, AudioSource, PlaybackMonitor, SessionOwner } from '@/core/audio';
 import { dayOf, endOfDay, type DayKey } from '@/domain/calendar';
+import type { DanceId } from '@/domain/dances';
 import { PlaybackMeter, type MeterSink } from '@/domain/playbackMeter';
 import type { HeardSong } from '@/domain/soundContent';
-import type { Workout, WorkoutSource } from '@/domain/workout';
+import type { FolderTime, Workout, WorkoutSource } from '@/domain/workout';
 
 export interface PracticeDeps {
   engine: Pick<AudioEngine, 'setMonitor'>;
@@ -15,7 +16,7 @@ export interface PracticeDeps {
 /** Cada cuánto se guarda mientras suena. También al pausar y al ocultarse la app. */
 export const SAVE_EVERY_SEC = 15;
 
-export type RecordingSummary = Pick<Workout, 'totalSec' | 'dances' | 'finals' | 'routineName' | 'completed'>;
+export type RecordingSummary = Pick<Workout, 'totalSec' | 'dances' | 'folders' | 'finals' | 'routineName' | 'completed'>;
 
 /** Lo que suena de una vez, con un registro por día. En memoria va sin redondear. */
 class Recording {
@@ -31,15 +32,15 @@ class Recording {
   ) {}
 
   /** Una canción que cruza la medianoche suma a los dos días. */
-  add({ danceId }: HeardSong, seconds: number, from: number, to: number): void {
+  add(song: HeardSong, seconds: number, from: number, to: number): void {
     this.totalSec += seconds;
     const perMs = to > from ? seconds / (to - from) : 0;
     let start = from;
     for (let midnight = endOfDay(start); midnight < to; midnight = endOfDay(start)) {
-      this.addTo(this.partAt(start), danceId, (midnight - start) * perMs);
+      this.addTo(this.partAt(start), song, (midnight - start) * perMs);
       start = midnight;
     }
-    this.addTo(this.partAt(start), danceId, perMs > 0 ? (to - start) * perMs : seconds);
+    this.addTo(this.partAt(start), song, perMs > 0 ? (to - start) * perMs : seconds);
   }
 
   addPlay({ trackId, title }: HeardSong, at: number): void {
@@ -66,15 +67,23 @@ class Recording {
   summary(): RecordingSummary {
     const parts = [...this.parts.values()];
     const dances: Workout['dances'] = {};
+    const folders: Workout['folders'] = {};
     for (const part of parts) {
-      for (const [id, seconds] of Object.entries(part.dances)) {
-        const danceId = id as keyof Workout['dances'];
-        dances[danceId] = (dances[danceId] ?? 0) + seconds;
+      addDances(dances, part.dances);
+      for (const [id, { name, seconds, playlists, dances: inFolder }] of Object.entries(part.folders)) {
+        const folder = (folders[id] ??= { name, seconds: 0, playlists: {}, dances: {} });
+        folder.name = name;
+        folder.seconds += seconds;
+        addDances(folder.dances, inFolder);
+        for (const [key, playlist] of Object.entries(playlists)) {
+          folder.playlists[key] = { name: playlist.name, seconds: (folder.playlists[key]?.seconds ?? 0) + playlist.seconds };
+        }
       }
     }
     return {
       totalSec: Math.round(this.totalSec),
       dances: rounded(dances),
+      folders: roundedFolders(folders),
       finals: parts.reduce((sum, { finals }) => sum + finals, 0),
       routineName: this.routineName,
       completed: this.completed,
@@ -87,28 +96,78 @@ class Recording {
     if (!part) {
       part = {
         id: this.createId(), startedAt: Math.round(time), day, source: this.source,
-        totalSec: 0, dances: {}, songs: {}, finals: 0, routineName: this.routineName, completed: false,
+        totalSec: 0, dances: {}, folders: {}, songs: {}, finals: 0, routineName: this.routineName, completed: false,
       };
       this.parts.set(day, part);
     }
     return part;
   }
 
-  private addTo(part: Workout, danceId: HeardSong['danceId'], seconds: number): void {
+  private addTo(part: Workout, { danceId, folder: origin }: HeardSong, seconds: number): void {
     part.totalSec += seconds;
     if (danceId) part.dances[danceId] = (part.dances[danceId] ?? 0) + seconds;
+    if (origin) {
+      const folder = (part.folders[origin.folderId] ??= { name: '', seconds: 0, playlists: {}, dances: {} });
+      folder.name = origin.folderName;
+      folder.seconds += seconds;
+      if (danceId) folder.dances[danceId] = (folder.dances[danceId] ?? 0) + seconds;
+      if (origin.playlist) {
+        const { id, name } = origin.playlist;
+        folder.playlists[id] = { name, seconds: (folder.playlists[id]?.seconds ?? 0) + seconds };
+      }
+    }
     this.unsaved.add(part);
   }
+}
+
+function addDances(to: Workout['dances'], from: Workout['dances']): void {
+  for (const [id, seconds] of Object.entries(from)) to[id as DanceId] = (to[id as DanceId] ?? 0) + seconds;
 }
 
 function rounded(dances: Workout['dances']): Workout['dances'] {
   return Object.fromEntries(Object.entries(dances).flatMap(([id, seconds]) => (Math.round(seconds) > 0 ? [[id, Math.round(seconds)]] : [])));
 }
 
+/** Segundos enteros que suman lo mismo que el total redondeado: al restarlos no aparece tiempo de la nada. */
+function wholeSeconds(values: readonly number[]): number[] {
+  let sum = 0;
+  return values.map((value) => {
+    const before = Math.round(sum);
+    sum += value;
+    return Math.round(sum) - before;
+  });
+}
+
+function roundedFolders(folders: Workout['folders']): Workout['folders'] {
+  const entries = Object.entries(folders);
+  // Cada baile, repartido entre las carpetas.
+  const dances = entries.map((): FolderTime['dances'] => ({}));
+  for (const danceId of new Set(entries.flatMap(([, folder]) => Object.keys(folder.dances) as DanceId[]))) {
+    const seconds = wholeSeconds(entries.map(([, folder]) => folder.dances[danceId] ?? 0));
+    for (const [index, value] of seconds.entries()) if (value > 0) dances[index]![danceId] = value;
+  }
+  return Object.fromEntries(
+    entries.map(([id, { name, seconds, playlists }], index) => {
+      const listed = Object.entries(playlists);
+      const listedSeconds = wholeSeconds(listed.map(([, playlist]) => playlist.seconds));
+      return [
+        id,
+        {
+          name,
+          seconds: Math.round(seconds),
+          playlists: Object.fromEntries(listed.map(([key, playlist], at) => [key, { name: playlist.name, seconds: listedSeconds[at]! }])),
+          dances: dances[index]!,
+        },
+      ];
+    }),
+  );
+}
+
 const toRow = (part: Workout): Workout => ({
   ...part,
   totalSec: Math.round(part.totalSec),
   dances: rounded(part.dances),
+  folders: roundedFolders(part.folders),
   songs: structuredClone(part.songs),
 });
 

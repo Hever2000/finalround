@@ -50,10 +50,10 @@ export function TrackActions({ track, collectionId, onClose }: TrackActionsProps
           {t('units.bpm', { value: savedDanceBpm(track) })}
         </p>
       )}
-      <SheetAction icon={<PlaylistIcon />} onClick={() => void run(() => player.playNext([track.id]), t('track.queuedNext'))()}>
+      <SheetAction icon={<PlaylistIcon />} onClick={() => void run(() => player.playNext([track.id], collectionId), t('track.queuedNext'))()}>
         {t('track.playNext')}
       </SheetAction>
-      <SheetAction icon={<QueueIcon />} onClick={() => void run(() => player.addToQueue([track.id]), t('track.queuedLast'))()}>
+      <SheetAction icon={<QueueIcon />} onClick={() => void run(() => player.addToQueue([track.id], collectionId), t('track.queuedLast'))()}>
         {t('track.addToQueue')}
       </SheetAction>
       <SheetAction

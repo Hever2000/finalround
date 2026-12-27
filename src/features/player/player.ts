@@ -1,6 +1,6 @@
 import { useStore } from 'zustand';
 import { getAudioEngine } from '@/core/audio';
-import { getAudioBlob, getCovers, getTrack, loadPlayerState, savePlayerState } from '@/core/db';
+import { getAudioBlob, getCovers, getOrigin, getTrack, loadPlayerState, savePlayerState } from '@/core/db';
 import { PlayerController, type PlayerState } from './PlayerController';
 
 export const player = new PlayerController({
@@ -8,6 +8,7 @@ export const player = new PlayerController({
   getTrack,
   getBlob: getAudioBlob,
   getCover: async (id) => (await getCovers([id], 'image'))[0] ?? null,
+  getOrigin,
   loadState: loadPlayerState,
   saveState: savePlayerState,
 });

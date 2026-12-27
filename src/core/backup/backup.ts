@@ -2,7 +2,7 @@ import { backupFileName, createManifest, parseManifest, type BackupManifest } fr
 import { dayOf } from '@/domain/calendar';
 import type { Profile } from '@/domain/profile';
 import type { Track } from '@/domain/track';
-import { addTrack, findByFingerprint, getAudioBlob, mergeLibrary, readLibrary } from '../db';
+import { addTrack, findByFingerprint, getAudioBlob, mergeLibrary, readLibrary, type PlaylistCoverRow } from '../db';
 import { availableBytes, isQuotaError } from '../storage/storage';
 import { crc32, createZip, MAX_ZIP_BYTES, readZip, type StoredEntry, type ZipEntry } from './zip';
 
@@ -33,6 +33,7 @@ type Progress = (done: number, total: number) => void;
 
 const MANIFEST = 'finalround.json';
 const PHOTO = 'perfil';
+const COVERS = 'portadas';
 /** Lugar de sobra para los datos, que son texto, dentro de un ZIP al máximo. */
 const MARGIN_BYTES = 100_000_000;
 
@@ -44,7 +45,7 @@ type SavedTrack = BackupManifest['tracks'][number];
  * y un tramo de la música, así que ninguna depende de las demás.
  */
 export async function createBackup(partBytes = MAX_ZIP_BYTES - MARGIN_BYTES, onProgress: Progress = () => undefined): Promise<File[]> {
-  const { tracks, profile, ...library } = await readLibrary();
+  const { tracks, profile, covers, ...library } = await readLibrary();
   const used = new Set<string>();
   const saved: SavedTrack[] = [];
   const parts: ZipEntry[][] = [[]];
@@ -69,10 +70,12 @@ export async function createBackup(partBytes = MAX_ZIP_BYTES - MARGIN_BYTES, onP
     ...library,
     createdAt,
     tracks: saved,
+    playlistCovers: covers.map(({ playlistId, image }, index) => ({ playlistId, file: `${COVERS}/${index + 1}`, mime: image.type })),
     profile: profile && { ...profile, photo: photo && { file: PHOTO, mime: photo.type } },
   });
   const common: ZipEntry[] = [{ name: MANIFEST, blob: new Blob([JSON.stringify(manifest)]) }];
   if (photo) common.push({ name: PHOTO, blob: photo });
+  covers.forEach(({ image }, index) => common.push({ name: `${COVERS}/${index + 1}`, blob: image }));
 
   let finished = 0;
   onProgress(0, saved.length);
@@ -113,11 +116,24 @@ async function openBackup(file: Blob): Promise<OpenBackup> {
   return { manifest, entries };
 }
 
-async function readProfile({ manifest: { profile }, entries }: OpenBackup): Promise<Profile | null> {
-  if (!profile) return null;
-  const photo = profile.photo && entries.get(profile.photo.file);
-  const blob = photo && (await isIntact(photo)) ? photo.blob : null;
-  return { ...profile, photo: blob && blob.slice(0, blob.size, profile.photo!.mime) };
+async function readImage({ entries }: OpenBackup, { file, mime }: { file: string; mime: string }): Promise<Blob | null> {
+  const stored = entries.get(file);
+  return stored && (await isIntact(stored)) ? stored.blob.slice(0, stored.blob.size, mime) : null;
+}
+
+async function readProfile(backup: OpenBackup): Promise<Profile | null> {
+  const { profile } = backup.manifest;
+  return profile && { ...profile, photo: profile.photo && (await readImage(backup, profile.photo)) };
+}
+
+/** Una dañada se saltea: la playlist queda con la portada gris. */
+async function readCovers(backup: OpenBackup): Promise<PlaylistCoverRow[]> {
+  const rows: PlaylistCoverRow[] = [];
+  for (const cover of backup.manifest.playlistCovers) {
+    const image = await readImage(backup, cover);
+    if (image) rows.push({ playlistId: cover.playlistId, image, updatedAt: Date.now() });
+  }
+  return rows;
 }
 
 interface StoredSong {
@@ -187,7 +203,8 @@ export async function restoreBackup(
       // Todas las partes de una copia llevan los mismos datos.
       if (merged.has(backup.manifest.createdAt)) continue;
       merged.add(backup.manifest.createdAt);
-      await mergeLibrary(backup.manifest, await readProfile(backup), await currentIds(backup.manifest));
+      const images = { profile: await readProfile(backup), covers: await readCovers(backup) };
+      await mergeLibrary(backup.manifest, images, await currentIds(backup.manifest));
     }
   } catch (error) {
     throw isQuotaError(error) ? new BackupError('quota') : error;

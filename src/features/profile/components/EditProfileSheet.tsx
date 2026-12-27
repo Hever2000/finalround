@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { squareImage } from '@/core/covers';
+import { useChosenImage } from '@/features/artwork';
 import { Button } from '@/ui/Button';
 import { TextAreaField, TextField } from '@/ui/Field';
 import { Sheet } from '@/ui/Sheet';
@@ -20,53 +20,31 @@ export function EditProfileSheet({ onClose }: { onClose: () => void }) {
   const [saved] = useState(useProfile.getState);
   const [name, setName] = useState(saved.name);
   const [description, setDescription] = useState(saved.description);
-  const [picture, setPicture] = useState({ photo: saved.photo, url: saved.photoUrl });
+  const picture = useChosenImage({ image: saved.photo, url: saved.photoUrl });
   // Acá adentro: un aviso general quedaría tapado por el panel.
   const [failure, setFailure] = useState<'photoInvalid' | 'saveFailed' | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  // La vista previa es de este panel; la foto guardada, de la app.
-  const preview = useRef<string | null>(null);
-  const replacePreview = useCallback((url: string | null) => {
-    if (preview.current) URL.revokeObjectURL(preview.current);
-    preview.current = url;
-  }, []);
-  useEffect(() => () => replacePreview(null), [replacePreview]);
+  const [saving, setSaving] = useState(false);
+  const busy = saving || picture.opening;
 
   const choose = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    // Para que volver a elegir la misma también avise.
-    event.target.value = '';
-    if (!file) return;
-    setBusy(true);
-    try {
-      const photo = await squareImage(file);
-      const url = URL.createObjectURL(photo);
-      replacePreview(url);
-      setPicture({ photo, url });
-      setFailure(null);
-    } catch {
-      setFailure('photoInvalid');
-    }
-    setBusy(false);
+    if (event.target.files?.length) setFailure((await picture.choose(event)) ? null : 'photoInvalid');
   };
 
   const remove = () => {
-    replacePreview(null);
-    setPicture({ photo: null, url: null });
+    picture.remove();
     setFailure(null);
   };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setBusy(true);
+    setSaving(true);
     setFailure(null);
     try {
-      await updateProfile({ name, description, photo: picture.photo });
+      await updateProfile({ name, description, photo: picture.image });
       onClose();
     } catch {
       setFailure('saveFailed');
-      setBusy(false);
+      setSaving(false);
     }
   };
 
@@ -92,7 +70,7 @@ export function EditProfileSheet({ onClose }: { onClose: () => void }) {
             <Button variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
               {t('profile.choosePhoto')}
             </Button>
-            {picture.photo && (
+            {picture.image && (
               <Button variant="plain" className="text-muted" onClick={remove}>
                 {t('profile.removePhoto')}
               </Button>

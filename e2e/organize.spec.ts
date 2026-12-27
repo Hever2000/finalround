@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { closeSummary, importFiles, wav } from './helpers';
+import { closeSummary, importFiles, newFolder, newPlaylist, wav } from './helpers';
 
 /** Con LIBRARY_SHOTS=carpeta guarda una captura de cada pantalla. */
 const shot = async (page: Page, name: string) => {
@@ -107,9 +107,8 @@ test('lo que ya estaba sin clasificar se organiza por título', async ({ page })
 test('una playlist propia sigue pudiendo importar y agregar', async ({ page }) => {
   await importFromLibrary(page, ['Uno.wav']);
   await closeSummary(page);
-  await page.getByRole('button', { name: 'Nueva playlist' }).click();
-  await page.getByLabel('Nombre', { exact: true }).fill('Ronda');
-  await page.getByRole('button', { name: 'Crear' }).click();
+  await newFolder(page, 'Práctica');
+  await newPlaylist(page, 'Práctica', 'Ronda');
   await page.getByRole('link', { name: /Ronda/ }).click();
   await page.getByRole('button', { name: 'Agregar canciones' }).click();
   await page.getByLabel(/Uno/).check();

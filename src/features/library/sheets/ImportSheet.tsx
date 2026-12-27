@@ -5,6 +5,7 @@ import { useStore } from 'zustand';
 import type { ImportResult, ImportTarget } from '@/core/import';
 import { installStore } from '@/core/pwa';
 import { DANCES } from '@/domain/dances';
+import { playlistsOf } from '@/domain/folder';
 import { DanceLogo } from '@/ui/DanceLogo';
 import { Button } from '@/ui/Button';
 import { SelectField } from '@/ui/Field';
@@ -12,6 +13,7 @@ import { ImportIcon } from '@/ui/icons';
 import { Sheet } from '@/ui/Sheet';
 import { DanceSelect } from '../components/DanceSelect';
 import { closeImport, runImport, setImportTarget, useImportStore } from '../importStore';
+import { useFolderName } from '../useFolderName';
 import { useLibrary } from '../useLibrary';
 
 /** Se monta una vez, en el shell; se abre con `openImport()`. */
@@ -46,7 +48,8 @@ export function ImportSheet() {
 function ImportForm({ target }: { target: ImportTarget }) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
-  const collections = useLibrary()?.collections ?? [];
+  const { folders, collections } = useLibrary() ?? { folders: [], collections: [] };
+  const nameOf = useFolderName();
   const installMode = useStore(installStore, (state) => state.mode);
 
   return (
@@ -75,11 +78,19 @@ function ImportForm({ target }: { target: ImportTarget }) {
           onChange={(event) => setImportTarget({ ...target, collectionId: event.target.value || null })}
         >
           <option value="">{t('import.none')}</option>
-          {collections.map((collection) => (
-            <option key={collection.id} value={collection.id}>
-              {collection.name}
-            </option>
-          ))}
+          {folders.map((folder) => {
+            const playlists = playlistsOf(collections, folder.id);
+            if (playlists.length === 0) return null;
+            return (
+              <optgroup key={folder.id} label={nameOf(folder)}>
+                {playlists.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </optgroup>
+            );
+          })}
         </SelectField>
       )}
       <p className="text-sm text-muted">{t('import.formats')}</p>

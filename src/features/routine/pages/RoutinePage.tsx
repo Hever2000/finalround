@@ -1,33 +1,36 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { overwriteRoutine, saveNewRoutine } from '@/core/db';
 import { formatTime } from '@/domain/format';
 import {
   blockSeconds,
+  isTimed,
+  listedTracks,
   missingSongs,
   moveBlock,
-  toggleDance,
-  type DanceBlock,
+  removeBlock,
   type RoutineBlock,
-  type RoutinePlan,
+  type TimedBlock,
 } from '@/domain/routine';
 import type { Track } from '@/domain/track';
+import { useFolderName } from '@/features/library';
 import { useSimulationActive } from '@/features/simulator';
 import { Button, buttonClass } from '@/ui/Button';
-import { DanceLogo } from '@/ui/DanceLogo';
-import { NumberIcon, PlayIcon, TrashIcon } from '@/ui/icons';
+import { PlayIcon, TrashIcon } from '@/ui/icons';
 import { NameSheet } from '@/ui/NameSheet';
 import { PageHeader } from '@/ui/Page';
 import { Sheet, SheetAction } from '@/ui/Sheet';
 import { SortableList } from '@/ui/SortableList';
 import { showToast } from '@/ui/toast';
+import { BlockArt } from '../components/BlockArt';
 import { DanceTime } from '../components/DanceTimes';
 import { FinalSheet } from '../components/FinalSheet';
+import { PlaylistSongs } from '../components/PlaylistSongs';
 import { ProblemList } from '../components/ProblemList';
 import { ShareEqually, SpareTime } from '../components/SpareTime';
 import { WarmupFields } from '../components/WarmupFields';
-import { linkRoutine, updateRoutine } from '../draftStore';
+import { saveDraft, updateRoutine } from '../draftStore';
 import { routine, useRoutineActive } from '../routine';
 import { useBlockName } from '../useBlockName';
 import { useEditedRoutine, type EditedRoutine } from '../useEditedRoutine';
@@ -57,7 +60,8 @@ export function RoutinePage() {
   );
 }
 
-function BlockList({ edited: { plan, tracks } }: { edited: EditedRoutine }) {
+function BlockList({ edited }: { edited: EditedRoutine }) {
+  const { plan, tracks } = edited;
   const { t } = useTranslation();
   const [openId, setOpenId] = useState<string | null>(null);
   const nameOf = useBlockName(plan.blocks);
@@ -82,7 +86,7 @@ function BlockList({ edited: { plan, tracks } }: { edited: EditedRoutine }) {
               onClick={() => setOpenId(block.id)}
               className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-surface"
             >
-              <BlockArt block={block} />
+              <BlockArt block={block} className="size-12" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-display text-lg leading-tight font-bold">{title}</span>
                 <span className="tabular block text-sm text-muted">
@@ -97,7 +101,7 @@ function BlockList({ edited: { plan, tracks } }: { edited: EditedRoutine }) {
       <Link to="/training/setup" viewTransition className={`${buttonClass('secondary')} mt-3 w-full`}>
         {t('routine.changeSetup')}
       </Link>
-      {open?.kind === 'dance' && <DanceSheet block={open} plan={plan} tracks={tracks} onClose={close} />}
+      {open && isTimed(open) && <TimedSheet block={open} edited={edited} onClose={close} />}
       {open?.kind === 'final' && <FinalSheet block={open} plan={plan} tracks={tracks} onClose={close} />}
       {open?.kind === 'warmup' && (
         <Sheet title={t('routine.warmup')} onClose={close}>
@@ -108,50 +112,53 @@ function BlockList({ edited: { plan, tracks } }: { edited: EditedRoutine }) {
   );
 }
 
-function BlockArt({ block }: { block: RoutineBlock }): ReactNode {
-  if (block.kind !== 'final') return <DanceLogo danceId={block.kind === 'dance' ? block.danceId : null} className="size-12" />;
-  return (
-    <span className="grid size-12 shrink-0 place-items-center rounded-[18%] bg-raised">
-      <NumberIcon className="size-7" />
-    </span>
-  );
-}
-
 function BlockDetail({ block, tracks, start }: { block: RoutineBlock; tracks: readonly Track[]; start: number }) {
   const { t } = useTranslation();
+  const folderName = useFolderName();
   const from = t('routine.startsAt', { time: formatTime(start) });
   if (block.kind === 'dance') return from;
+  if (block.kind === 'playlist') {
+    const count = listedTracks(block, tracks).length;
+    if (count === 0) return <span className="text-danger">{t('simulator.noSongs')}</span>;
+    return `${from} · ${folderName({ name: block.origin.folderName })} · ${t('common.songs', { count })}`;
+  }
   if (block.kind === 'warmup') return `${from} · ${t('common.songs', { count: block.trackIds.length })}`;
   const missing = missingSongs(block.setup, tracks);
   if (missing > 0) return <span className="text-danger">{t('simulator.pending', { count: missing })}</span>;
   return `${from} · ${block.name ?? t(`disciplines.${block.setup.discipline}`)}`;
 }
 
-interface DanceSheetProps {
-  block: DanceBlock;
-  plan: RoutinePlan;
-  tracks: readonly Track[];
+interface TimedSheetProps {
+  block: TimedBlock;
+  edited: EditedRoutine;
   onClose: () => void;
 }
 
-function DanceSheet({ block, plan, tracks, onClose }: DanceSheetProps) {
+/** Un ritmo o una playlist: cuánto dura y, de una playlist, qué canciones suenan. */
+function TimedSheet({ block, edited: { plan, tracks, library }, onClose }: TimedSheetProps) {
   const { t } = useTranslation();
-  const { danceId } = block;
-  const alone = plan.blocks.filter(({ kind }) => kind === 'dance').length < 2;
+  const nameOf = useBlockName(plan.blocks);
+  const isPlaylist = block.kind === 'playlist';
+  const alone = plan.blocks.filter(isTimed).length < 2;
   return (
-    <Sheet title={t(`dances.${danceId}`)} onClose={onClose}>
+    <Sheet title={nameOf(block)} onClose={onClose}>
       {!alone && <DanceTime block={block} plan={plan} tracks={tracks} />}
       <p className="mt-1 text-sm text-muted">{t(alone ? 'routine.oneDance' : 'routine.danceTimeHint')}</p>
+      {isPlaylist && (
+        <div className="mt-5">
+          <PlaylistSongs block={block} library={library} />
+        </div>
+      )}
       <div className="mt-3 border-t border-line pt-2">
         <SheetAction
           danger
           icon={<TrashIcon />}
           onClick={() => {
             onClose();
-            updateRoutine((current) => toggleDance(current, danceId, tracks));
+            updateRoutine((current) => removeBlock(current, block.id, tracks));
           }}
         >
-          {t('routine.removeDance')}
+          {t(isPlaylist ? 'routine.removePlaylist' : 'routine.removeDance')}
         </SheetAction>
       </div>
     </Sheet>
@@ -193,11 +200,11 @@ function StartPanel({ edited }: { edited: EditedRoutine }) {
   );
 }
 
-function SavePanel({ edited: { plan, saved, unsaved } }: { edited: EditedRoutine }) {
+function SavePanel({ edited: { library, saved, unsaved } }: { edited: EditedRoutine }) {
   const { t } = useTranslation();
   const [naming, setNaming] = useState(false);
   const update = (id: string) => {
-    overwriteRoutine(id, plan)
+    saveDraft(library, (plan) => overwriteRoutine(id, plan).then(() => id))
       .then(() => showToast(t('routine.updated')))
       .catch(() => showToast(t('track.saveFailed')));
   };
@@ -215,7 +222,7 @@ function SavePanel({ edited: { plan, saved, unsaved } }: { edited: EditedRoutine
         <NameSheet
           title={t(saved ? 'routine.saveAsNew' : 'routine.save')}
           submitLabel={t('common.save')}
-          onSubmit={async (name) => linkRoutine(await saveNewRoutine(name, plan))}
+          onSubmit={(name) => saveDraft(library, (plan) => saveNewRoutine(name, plan))}
           onClose={() => setNaming(false)}
         />
       )}

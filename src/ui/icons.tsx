@@ -72,6 +72,7 @@ export const HeartFilledIcon = icon(<path d={HEART} />, true);
 export const MoreIcon = icon(<path d="M5 10.3a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4ZM12 10.3a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4ZM19 10.3a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4Z" />, true);
 export const SearchIcon = icon(<path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM15.5 15.5 20 20" />);
 export const CloseIcon = icon(<path d="m6 6 12 12M18 6 6 18" />);
+export const HideIcon = icon(<path d="M4 4.5 20 19.5M9.8 6.3a9.6 9.6 0 0 1 2.2-.3c5.5 0 9 6 9 6a16 16 0 0 1-2.8 3.4M6.4 8.2A15.6 15.6 0 0 0 3 12s3.5 6 9 6a9 9 0 0 0 3.7-.8M10.2 10.3a2.5 2.5 0 0 0 3.5 3.5" />);
 export const PlusIcon = icon(<path d="M12 5v14M5 12h14" />);
 export const MinusIcon = icon(<path d="M5 12h14" />);
 export const ImportIcon = icon(<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15" />);

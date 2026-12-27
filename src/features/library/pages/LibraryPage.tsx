@@ -4,8 +4,8 @@ import { searchTracks, sortByTitle, unclassifiedTracks } from '@/domain/library'
 import { Button } from '@/ui/Button';
 import { HeartIcon, ImportIcon, InboxIcon, MusicIcon } from '@/ui/icons';
 import { EmptyState, PageHeader } from '@/ui/Page';
-import { CollectionSection } from '../components/CollectionSection';
 import { DanceIndex } from '../components/DanceIndex';
+import { FolderIndex } from '../components/FolderIndex';
 import { LibraryLink } from '../components/LibraryLink';
 import { SearchBox } from '../components/SearchBox';
 import { SelectableTrackList } from '../components/SelectableTrackList';
@@ -42,11 +42,15 @@ function SearchResults({ library, query }: { library: Library; query: string }) 
   return <SelectableTrackList tracks={results} />;
 }
 
-function LibraryIndex({ library: { tracks, collections } }: { library: Library }) {
+function LibraryIndex({ library }: { library: Library }) {
   const { t } = useTranslation();
+  const { tracks, collections } = library;
   return (
     <div className="space-y-9">
-      <DanceIndex tracks={tracks} />
+      <div className="space-y-6">
+        <DanceIndex tracks={tracks} />
+        <FolderIndex library={library} />
+      </div>
       <ul className="grid gap-x-12 sm:grid-cols-3">
         <LibraryLink to="/library/all" icon={<MusicIcon />} label={t('library.all')} count={tracks.length} />
         <LibraryLink
@@ -62,10 +66,6 @@ function LibraryIndex({ library: { tracks, collections } }: { library: Library }
           count={unclassifiedTracks(tracks, collections).length}
         />
       </ul>
-      <div className="grid gap-x-12 gap-y-9 sm:grid-cols-2">
-        <CollectionSection kind="folder" collections={collections} />
-        <CollectionSection kind="playlist" collections={collections} />
-      </div>
     </div>
   );
 }

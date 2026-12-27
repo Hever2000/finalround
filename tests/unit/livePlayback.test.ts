@@ -72,6 +72,7 @@ beforeEach(() => {
     getTrack: async (id) => makeTrack({ id, title: id }),
     getBlob: async (id) => new Blob([id]),
     getCover: async () => null,
+    getOrigin: async () => undefined,
     loadState: async () => null,
     saveState: async () => undefined,
   });

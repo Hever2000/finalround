@@ -1,5 +1,7 @@
 import Dexie, { type EntityTable, type Table } from 'dexie';
-import type { Collection } from '@/domain/collection';
+import type { Collection, LegacyCollection } from '@/domain/collection';
+import { upgradeCollections, type Folder } from '@/domain/folder';
+import type { HomeLayout } from '@/domain/home';
 import type { Profile } from '@/domain/profile';
 import type { QueueState } from '@/domain/queue';
 import { withHighlights, type RoutineDraft, type SavedRoutine } from '@/domain/routine';
@@ -25,11 +27,22 @@ export interface CoverRow {
   tries?: number;
 }
 
+/**
+ * Portada elegida para una playlist; sin fila, se ve la gris. A diferencia de las
+ * tapas, no se puede volver a sacar de ningún archivo.
+ */
+export interface PlaylistCoverRow {
+  playlistId: string;
+  image: Blob;
+  updatedAt: number;
+}
+
 export type SettingRow =
   | { key: 'app'; value: Settings }
   | { key: 'simulatorDraft'; value: SimulationDrafts }
   | { key: 'routineDraft'; value: RoutineDraft }
-  | { key: 'profile'; value: Profile };
+  | { key: 'profile'; value: Profile }
+  | { key: 'homeLayout'; value: HomeLayout };
 
 export interface SavedPlayerState {
   key: 'library';
@@ -50,6 +63,8 @@ export class FinalRoundDatabase extends Dexie {
   tracks!: EntityTable<Track, 'id'>;
   audioFiles!: EntityTable<AudioFileRow, 'trackId'>;
   collections!: EntityTable<Collection, 'id'>;
+  folders!: EntityTable<Folder, 'id'>;
+  playlistCovers!: EntityTable<PlaylistCoverRow, 'playlistId'>;
   settings!: Table<SettingRow, SettingRow['key']>;
   playerState!: EntityTable<SavedPlayerState, 'key'>;
   simulations!: EntityTable<SavedSimulation, 'id'>;
@@ -90,7 +105,7 @@ export class FinalRoundDatabase extends Dexie {
     // Misma tabla, que ahora registra todo lo que suena: a lo anterior le suma el día y de dónde salió.
     this.version(6).upgrade((transaction) =>
       transaction.table<LegacyWorkout>('workouts').toCollection().modify((workout, ref) => {
-        ref.value = upgradeWorkout(workout);
+        ref.value = upgradeWorkout(workout) as Workout;
       }),
     );
     // Mismas tablas: cada final dice con qué Highlight termina el Paso Doble. Los de cada
@@ -107,6 +122,20 @@ export class FinalRoundDatabase extends Dexie {
           const { drafts } = row.value;
           row.value.drafts = { latin: withHighlight(drafts.latin), standard: withHighlight(drafts.standard) };
         } else if (row.key === 'routineDraft') row.value.plan = withHighlights(row.value.plan);
+      });
+    });
+    // Las listas sueltas pasan a estar en carpetas, y cada registro dice qué sonó desde ellas.
+    // Lo de antes no se puede repartir: se guardaban reproducciones por canción, no segundos.
+    this.version(8).stores({
+      folders: 'id',
+      collections: 'id, folderId, *trackIds',
+      playlistCovers: 'playlistId',
+    }).upgrade(async (transaction) => {
+      const { folders, collections } = upgradeCollections(await transaction.table<LegacyCollection>('collections').toArray());
+      await transaction.table<Folder>('folders').bulkAdd(folders);
+      await transaction.table<Collection>('collections').bulkPut(collections);
+      await transaction.table<Workout>('workouts').toCollection().modify((workout) => {
+        workout.folders = {};
       });
     });
   }

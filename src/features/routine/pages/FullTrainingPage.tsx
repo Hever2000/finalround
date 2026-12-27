@@ -3,16 +3,17 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { deleteRoutine, listRoutines, renameRoutine } from '@/core/db';
-import { countFinals, type RoutinePlan, type SavedRoutine } from '@/domain/routine';
+import { countFinals, isTimed, withPlaylistSongs, type RoutinePlan, type SavedRoutine } from '@/domain/routine';
 import { Button, IconButton } from '@/ui/Button';
-import { DanceLogo } from '@/ui/DanceLogo';
 import { EditIcon, MoreIcon, PlusIcon, TrashIcon } from '@/ui/icons';
 import { NameSheet } from '@/ui/NameSheet';
 import { PageHeader, SectionTitle } from '@/ui/Page';
 import { ConfirmSheet, Sheet, SheetAction } from '@/ui/Sheet';
 import { showToast } from '@/ui/toast';
+import { BlockArt } from '../components/BlockArt';
 import { CardLink } from '../components/CardLink';
 import { linkRoutine, openRoutine, startNewRoutine, useRoutineDraft } from '../draftStore';
+import { useBlockName } from '../useBlockName';
 import { useEditedRoutine } from '../useEditedRoutine';
 
 /** Armar un entrenamiento, seguir con el que quedó sin guardar o repetir uno guardado. */
@@ -23,6 +24,7 @@ export function FullTrainingPage() {
   const routines = useLiveQuery(listRoutines, []);
   const [pending, setPending] = useState<{ open: () => void } | null>(null);
   if (!edited || !routines) return null;
+  const { folders, collections } = edited.library;
 
   /** Abrir otra reemplaza la que se está armando: si hay algo sin guardar, primero se pregunta. */
   const replaceDraft = (prepare: () => void, path: string) => {
@@ -54,7 +56,7 @@ export function FullTrainingPage() {
         {routines.length === 0 && <p className="text-sm text-muted">{t('routine.savedEmpty')}</p>}
         <ul className="-mx-2">
           {routines.map((saved) => (
-            <SavedRow key={saved.id} saved={saved} onOpen={() => replaceDraft(() => openRoutine(saved), '/training/routine')} />
+            <SavedRow key={saved.id} saved={saved} plan={withPlaylistSongs(saved.plan, folders, collections)} onOpen={() => replaceDraft(() => openRoutine(saved), '/training/routine')} />
           ))}
         </ul>
       </section>
@@ -79,11 +81,13 @@ function PlanLine({ plan }: { plan: RoutinePlan }) {
   return <>{parts.join(' · ')}</>;
 }
 
-function SavedRow({ saved, onOpen }: { saved: SavedRoutine; onOpen: () => void }) {
+/** `plan`: el guardado, con los nombres de ahora. */
+function SavedRow({ saved, plan, onOpen }: { saved: SavedRoutine; plan: RoutinePlan; onOpen: () => void }) {
   const { t } = useTranslation();
   const [view, setView] = useState<'menu' | 'rename' | 'delete' | null>(null);
   const close = () => setView(null);
-  const dances = saved.plan.blocks.filter((block) => block.kind === 'dance');
+  const nameOf = useBlockName(plan.blocks);
+  const timed = plan.blocks.filter(isTimed);
 
   const remove = () => {
     close();
@@ -98,13 +102,13 @@ function SavedRow({ saved, onOpen }: { saved: SavedRoutine; onOpen: () => void }
       <button type="button" onClick={onOpen} className="min-h-16 min-w-0 flex-1 px-2 py-2 text-left">
         <span className="block truncate font-display text-lg leading-tight font-bold">{saved.name}</span>
         <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">
-          <PlanLine plan={saved.plan} />
+          <PlanLine plan={plan} />
           <span className="flex flex-wrap gap-1">
-            {dances.map(({ danceId }) => (
-              <DanceLogo key={danceId} danceId={danceId} className="size-6" />
+            {timed.map((block) => (
+              <BlockArt key={block.id} block={block} className="size-6" />
             ))}
           </span>
-          <span className="sr-only">{dances.map(({ danceId }) => t(`dances.${danceId}`)).join(', ')}</span>
+          <span className="sr-only">{timed.map(nameOf).join(', ')}</span>
         </span>
       </button>
       <IconButton label={t('library.moreActions', { title: saved.name })} className="text-muted" onClick={() => setView('menu')}>

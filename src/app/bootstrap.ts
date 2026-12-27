@@ -1,6 +1,6 @@
 import { onBackupRestored } from '@/core/backup';
 import { scanCovers } from '@/core/covers';
-import { onCoversChanged, onTracksAdded, onTracksDeleted, onTracksEdited } from '@/core/db';
+import { onCoversChanged, onPlaylistsChanged, onTracksAdded, onTracksDeleted, onTracksEdited } from '@/core/db';
 import { scanHighlights } from '@/core/highlights';
 import { initI18n } from '@/core/i18n';
 import { practice } from '@/core/practice';
@@ -43,6 +43,7 @@ export async function bootstrap(): Promise<boolean> {
     void initProfile();
   });
   if (storageReady) {
+    onPlaylistsChanged(() => void player.refreshOrigins());
     scanCovers();
     scanHighlights();
   }

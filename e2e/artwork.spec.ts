@@ -78,7 +78,10 @@ test('una biblioteca de la versión anterior se conserva entera, y recibe sus ta
           database.createObjectStore('renderParts', { keyPath: ['renderId', 'index'] }).createIndex('renderId', 'renderId');
         };
         request.onsuccess = () => {
-          const transaction = request.result.transaction(['tracks', 'audioFiles'], 'readwrite');
+          const transaction = request.result.transaction(['tracks', 'audioFiles', 'collections'], 'readwrite');
+          for (const [id, kind, name] of [['c', 'folder', 'Coreo'], ['p', 'playlist', 'Ronda']]) {
+            transaction.objectStore('collections').add({ id, kind, name, trackIds: ['viejo-1', 'viejo-0'], createdAt: 1, updatedAt: 1 });
+          }
           for (const [index, base64] of files.entries()) {
             const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
             const id = `viejo-${index}`;
@@ -109,6 +112,12 @@ test('una biblioteca de la versión anterior se conserva entera, y recibe sus ta
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Reproducir Tema viejo 0' }).click();
   await expectAdvancing(page);
+
+  // Las listas sueltas pasaron a estar en carpetas, con sus canciones en orden.
+  await page.goto('/library');
+  await expect(page.getByRole('region', { name: 'Mis playlists' }).getByRole('link', { name: 'Ronda 2' })).toBeVisible();
+  await page.getByRole('region', { name: 'Coreo' }).getByRole('link', { name: 'Coreo 2' }).click();
+  await expect(page.getByRole('button', { name: /^Reproducir Tema/ }).first()).toHaveAccessibleName('Reproducir Tema viejo 1');
 });
 
 test('los logos de Inicio son cuadrados en cualquier ancho', async ({ page }) => {

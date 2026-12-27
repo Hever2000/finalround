@@ -1,11 +1,15 @@
 export { DanceSelect } from './components/DanceSelect';
 export { SearchBox } from './components/SearchBox';
+export { TrackCheck } from './components/TrackCheck';
 export { TrackList } from './components/TrackList';
 export { openImport, useImportStore } from './importStore';
 export { CollectionPage } from './pages/CollectionPage';
+export { FolderPage } from './pages/FolderPage';
 export { LibraryPage } from './pages/LibraryPage';
 export { AllTracksPage, DancePage, FavoritesPage, UnclassifiedPage } from './pages/TrackListPage';
 export { AddTracksSheet } from './sheets/AddTracksSheet';
 export { PickTrackSheet } from './sheets/PickTrackSheet';
 export { ImportSheet } from './sheets/ImportSheet';
-export { useLibrary } from './useLibrary';
+export { useEditHome, useHomeLayout, type HomeChoice } from './useHomeLayout';
+export { useFolderName } from './useFolderName';
+export { useLibrary, type Library } from './useLibrary';

@@ -215,7 +215,7 @@ export class RoutineController {
     if (!isRoutineActive(this.state)) this.store.setState(INITIAL, true);
   }
 
-  /** Pausa la música. En un ritmo o en el calentamiento, el tiempo sigue corriendo. */
+  /** Pausa la música. Salvo en una final, el tiempo sigue corriendo. */
   toggle(): void {
     if (this.state.playing) {
       this.session?.pause();
@@ -663,11 +663,15 @@ export class RoutineController {
     return source;
   }
 
-  /** El calentamiento cuenta como práctica, pero no de un baile. */
+  /**
+   * El calentamiento cuenta como práctica, pero no de un baile. Una playlist suma
+   * a la carpeta que tenía al empezar, aunque después se mueva o se borre.
+   */
   private contentOf(item: RunItem): SoundContent | null {
     if (item.kind === 'final') return item.timeline && finalContent(item.plan.songs, item.timeline);
-    const inWarmup = this.state.run.blocks[item.block]?.kind === 'warmup';
-    return songContent(inWarmup ? { ...item.song, danceId: null } : item.song, item.seconds);
+    const block = this.state.run.blocks[item.block];
+    if (block?.kind === 'warmup') return songContent({ ...item.song, danceId: null }, item.seconds);
+    return songContent(block?.kind === 'playlist' ? { ...item.song, folder: block.origin } : item.song, item.seconds);
   }
 
   /** Deja listos el que sigue y el comienzo del próximo bloque; suelta los demás. */

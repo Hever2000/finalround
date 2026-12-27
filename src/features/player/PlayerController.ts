@@ -2,6 +2,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import { danceArtwork, type AudioEngine, type AudioSession, type AudioSource, type PlaybackFailure, type PlaybackSnapshot } from '@/core/audio';
 import type { PlayerStateSnapshot } from '@/core/db';
 import { createId } from '@/core/id';
+import type { FolderOrigin } from '@/domain/folder';
 import {
   EMPTY_QUEUE,
   appendItems,
@@ -10,6 +11,7 @@ import {
   cycleRepeat,
   goTo,
   insertNext,
+  isSameSong,
   moveItem,
   nextIndex,
   previousIndex,
@@ -44,12 +46,15 @@ export interface PlayerDeps {
   getTrack(id: string): Promise<Track | undefined>;
   getBlob(id: string): Promise<Blob | null>;
   getCover(id: string): Promise<Blob | null>;
+  /** Carpeta propia a la que suma, según desde dónde se puso. */
+  getOrigin(track: Track, playlistId?: string): Promise<FolderOrigin | undefined>;
   loadState(): Promise<PlayerStateSnapshot | null>;
   saveState(state: PlayerStateSnapshot): Promise<void>;
 }
 
 interface LoadedTrack {
   trackId: string;
+  playlistId: string | undefined;
   track: Track;
   source: AudioSource;
   /** Tapa para los controles del sistema. */
@@ -105,10 +110,11 @@ export class PlayerController {
 
   // --- Reproducción ---
 
-  playTracks(trackIds: readonly string[], startIndex = 0, options: { shuffle?: boolean } = {}): void {
+  /** `playlistId`: la playlist propia que se está viendo, para que su carpeta reciba el tiempo. */
+  playTracks(trackIds: readonly string[], startIndex = 0, options: { shuffle?: boolean; playlistId?: string } = {}): void {
     if (trackIds.length === 0 || !this.ensureAvailable()) return;
     const start = options.shuffle ? Math.floor(Math.random() * trackIds.length) : startIndex;
-    let queue = replaceItems(this.state.queue, trackIds.map(toItem), start);
+    let queue = replaceItems(this.state.queue, toItems(trackIds, options.playlistId), start);
     if (options.shuffle) queue = setShuffle(queue, true);
     this.consecutiveFailures = 0;
     this.commitQueue(queue);
@@ -206,12 +212,12 @@ export class PlayerController {
     this.setQueue(setShuffle(this.state.queue, !this.state.queue.shuffle));
   }
 
-  playNext(trackIds: readonly string[]): void {
-    this.enqueue(trackIds, insertNext);
+  playNext(trackIds: readonly string[], playlistId?: string): void {
+    this.enqueue(toItems(trackIds, playlistId), insertNext);
   }
 
-  addToQueue(trackIds: readonly string[]): void {
-    this.enqueue(trackIds, appendItems);
+  addToQueue(trackIds: readonly string[], playlistId?: string): void {
+    this.enqueue(toItems(trackIds, playlistId), appendItems);
   }
 
   moveQueueItem(from: number, to: number): void {
@@ -233,6 +239,7 @@ export class PlayerController {
     for (const loaded of [this.current, this.upcoming]) {
       if (!loaded || !trackIds.includes(loaded.trackId)) continue;
       const [track, coverUrl] = await Promise.all([this.deps.getTrack(loaded.trackId).catch(() => undefined), this.openCover(loaded.trackId)]);
+      const origin = track && (await this.originOf(track, loaded.playlistId));
       const isCurrent = loaded === this.current;
       if (!track || (!isCurrent && loaded !== this.upcoming)) {
         if (coverUrl) URL.revokeObjectURL(coverUrl);
@@ -241,10 +248,22 @@ export class PlayerController {
       const previousUrl = loaded.coverUrl;
       loaded.track = track;
       // Si le cambiaron el baile mientras suena, desde acá cuenta para el nuevo.
-      loaded.source.content = contentOf(track);
+      loaded.source.content = contentOf(track, origin);
       loaded.coverUrl = coverUrl;
       if (isCurrent) this.publish(loaded);
       if (previousUrl) URL.revokeObjectURL(previousUrl);
+    }
+  }
+
+  /**
+   * Cambió una carpeta o una playlist. Igual que con el baile: lo que ya sonó queda
+   * donde se practicó, y desde acá cuenta según cómo está ahora la biblioteca.
+   */
+  async refreshOrigins(): Promise<void> {
+    for (const loaded of [this.current, this.upcoming]) {
+      if (!loaded) continue;
+      const origin = await this.originOf(loaded.track, loaded.playlistId);
+      loaded.source.content = contentOf(loaded.track, origin);
     }
   }
 
@@ -295,11 +314,11 @@ export class PlayerController {
   }
 
   private enqueue(
-    trackIds: readonly string[],
+    items: readonly QueueItem[],
     insert: (queue: QueueState, items: readonly QueueItem[]) => QueueState,
   ): void {
     const wasEmpty = this.state.queue.items.length === 0;
-    this.setQueue(insert(this.state.queue, trackIds.map(toItem)));
+    this.setQueue(insert(this.state.queue, items));
     if (wasEmpty && this.session.active) this.loadCurrent({ autoplay: false });
   }
 
@@ -354,7 +373,7 @@ export class PlayerController {
     if (!item) return;
     const token = ++this.loadToken;
     this.wantsToPlay = options.autoplay;
-    if (this.upcoming?.trackId === item.trackId) {
+    if (this.upcoming && isSameSong(this.upcoming, item)) {
       const loaded = this.upcoming;
       this.upcoming = null;
       this.begin(loaded, options);
@@ -367,7 +386,7 @@ export class PlayerController {
       currentTime: options.startAt ?? 0,
       duration: 0,
     });
-    void this.fetch(item.trackId).then((result) => {
+    void this.fetch(item).then((result) => {
       if (token !== this.loadToken) {
         if ('source' in result) discard(result);
         return;
@@ -401,11 +420,17 @@ export class PlayerController {
     return blob && URL.createObjectURL(blob);
   }
 
-  private async fetch(trackId: string): Promise<LoadedTrack | { title: string }> {
+  /** Sin saber la carpeta la canción suena igual: cuenta para su baile y para el total. */
+  private originOf(track: Track, playlistId: string | undefined): Promise<FolderOrigin | undefined> {
+    return this.deps.getOrigin(track, playlistId).catch(() => undefined);
+  }
+
+  private async fetch({ trackId, playlistId }: QueueItem): Promise<LoadedTrack | { title: string }> {
     try {
       const [track, blob] = await Promise.all([this.deps.getTrack(trackId), this.deps.getBlob(trackId)]);
-      if (track && blob) return { trackId, track, source: this.deps.engine.createSource(blob, contentOf(track)), coverUrl: await this.openCover(trackId) };
-      return { title: track?.title ?? '' };
+      if (!track || !blob) return { title: track?.title ?? '' };
+      const [origin, coverUrl] = await Promise.all([this.originOf(track, playlistId), this.openCover(trackId)]);
+      return { trackId, playlistId, track, source: this.deps.engine.createSource(blob, contentOf(track, origin)), coverUrl };
     } catch {
       return { title: '' };
     }
@@ -416,12 +441,12 @@ export class PlayerController {
     const token = ++this.prepareToken;
     const { queue } = this.state;
     const index = nextIndex(queue, 'skip');
-    const trackId = index === -1 || index === queue.index ? null : queue.items[index]!.trackId;
-    if (this.upcoming?.trackId === trackId) return;
+    const item = index === -1 || index === queue.index ? null : queue.items[index]!;
+    if (this.upcoming && item && isSameSong(this.upcoming, item)) return;
     discard(this.upcoming);
     this.upcoming = null;
-    if (!trackId) return;
-    const result = await this.fetch(trackId);
+    if (!item) return;
+    const result = await this.fetch(item);
     if (!('source' in result)) return;
     if (token === this.prepareToken) this.upcoming = result;
     else discard(result);
@@ -506,8 +531,8 @@ function discard(loaded: LoadedTrack | null): void {
   if (loaded?.coverUrl) URL.revokeObjectURL(loaded.coverUrl);
 }
 
-function toItem(trackId: string): QueueItem {
-  return { id: createId(), trackId };
-}
+const toItems = (trackIds: readonly string[], playlistId: string | undefined): QueueItem[] =>
+  trackIds.map((trackId) => ({ id: createId(), trackId, ...(playlistId !== undefined && { playlistId }) }));
 
-const contentOf = ({ id, title, danceId, durationSec }: Track) => songContent({ trackId: id, title, danceId }, durationSec);
+const contentOf = ({ id, title, danceId, durationSec }: Track, folder: FolderOrigin | undefined) =>
+  songContent({ trackId: id, title, danceId, folder }, durationSec);

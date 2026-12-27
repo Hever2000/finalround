@@ -1,11 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HtmlAudioEngine } from '@/core/audio/HtmlAudioEngine';
-import type { PlayerStateSnapshot } from '@/core/db';
+import {
+  addToCollection,
+  createCollection,
+  createFolder,
+  db,
+  deleteCollection,
+  editCollection,
+  getOrigin,
+  moveCollection,
+  onPlaylistsChanged,
+  renameFolder,
+  type PlayerStateSnapshot,
+} from '@/core/db';
 import { PracticeRecorder } from '@/core/practice/PracticeRecorder';
 import type { DanceId } from '@/domain/dances';
 import { buildTimeline } from '@/domain/timeline';
 import type { Workout } from '@/domain/workout';
-import { PlayerController } from '@/features/player/PlayerController';
+import { PlayerController, type PlayerDeps } from '@/features/player/PlayerController';
 import { SimulationController } from '@/features/simulator/SimulationController';
 import { FakeAudio } from '../helpers/FakeAudio';
 import { makeTrack } from '../helpers/tracks';
@@ -22,6 +34,7 @@ const DANCE_OF: Record<string, DanceId> = { sam: 'samba', cha: 'chaChaCha', tan:
 
 let audio: FakeAudio;
 let player: PlayerController;
+let playerDeps: PlayerDeps;
 let simulator: SimulationController;
 let recorder: PracticeRecorder;
 let clock: number;
@@ -54,14 +67,16 @@ beforeEach(() => {
   save = vi.fn<(workout: Workout) => Promise<void>>(async (workout) => void rows.set(workout.id, workout));
   let id = 0;
   recorder = new PracticeRecorder({ engine, save, createId: () => `r${(id += 1)}`, now: () => clock });
-  player = new PlayerController({
+  playerDeps = {
     engine,
     getTrack: async (trackId) => makeTrack({ id: trackId, title: `Tema ${trackId}`, danceId: DANCE_OF[trackId] ?? null, durationSec: 100 }),
     getBlob: async (trackId) => new Blob([trackId]),
     getCover: async () => null,
+    getOrigin: async () => undefined,
     loadState: async (): Promise<PlayerStateSnapshot | null> => null,
     saveState: async () => undefined,
-  });
+  };
+  player = new PlayerController(playerDeps);
   // 0-30 samba, 30-35 descanso, 35-65 rumba, 65-70 descanso, 70-100 jive.
   const timeline = buildTimeline([3000, 3000, 3000], 500, 100);
   simulator = new SimulationController({
@@ -109,7 +124,7 @@ describe('Música', () => {
     await recorder.save();
     expect(only()).toEqual({
       id: 'r1', startedAt: clock - 40_000, day: '2026-12-25', source: 'library', totalSec: 40, dances: { samba: 40 },
-      songs: { sam: { title: 'Tema sam', plays: 1 } }, finals: 0, routineName: null, completed: false,
+      folders: {}, songs: { sam: { title: 'Tema sam', plays: 1 } }, finals: 0, routineName: null, completed: false,
     });
   });
 
@@ -291,5 +306,182 @@ describe('guardado', () => {
     clock += 60_000;
     await recorder.save();
     expect(rows.size).toBe(0);
+  });
+});
+
+/** La base tarda más vueltas que los dobles. */
+const settleDb = () => new Promise((resolve) => setTimeout(resolve, 60));
+const saved = async () => {
+  await recorder.save();
+  return only();
+};
+const put = async (id: string, playlistId?: string) => {
+  player.playTracks([id], 0, { playlistId });
+  await settleDb();
+};
+
+describe('carpetas propias, con la base de verdad', () => {
+  let stop: () => void;
+
+  beforeEach(async () => {
+    await Promise.all(db.tables.map((table) => table.clear()));
+    playerDeps.getOrigin = getOrigin;
+    stop = onPlaylistsChanged(() => void player.refreshOrigins());
+  });
+  afterEach(() => stop());
+
+  it('desde una playlist, el tiempo va a su carpeta y a esa playlist', async () => {
+    const tango = await createFolder('Tango');
+    const p1 = await createCollection(tango, 'Milongas', ['x']);
+    const p2 = await createCollection(tango, 'Vals', ['x']);
+    await put('x', p1);
+    play(20);
+    await put('x', p2);
+    play(10);
+    expect(await saved()).toMatchObject({
+      totalSec: 30, dances: {},
+      folders: { [tango]: { name: 'Tango', seconds: 30, playlists: { [p1]: { name: 'Milongas', seconds: 20 }, [p2]: { name: 'Vals', seconds: 10 } }, dances: {} } },
+    });
+  });
+
+  it('una Samba desde una carpeta suma a las dos cosas; desde su baile, solo a Samba', async () => {
+    const shows = await createFolder('Shows');
+    const list = await createCollection(shows, 'Gala', ['sam']);
+    await put('sam', list);
+    play(20);
+    await put('sam');
+    play(15);
+    expect(await saved()).toMatchObject({ totalSec: 35, dances: { samba: 35 }, folders: { [shows]: { seconds: 20, dances: { samba: 20 } } } });
+  });
+
+  it('desde la búsqueda, una canción sin baile suma a su carpeta solo si está en una', async () => {
+    const salsa = await createFolder('Salsa');
+    const list = await createCollection(salsa, 'Básicos', ['x']);
+    await put('x');
+    play(12);
+    expect((await saved()).folders).toMatchObject({ [salsa]: { seconds: 12, playlists: { [list]: { seconds: 12 } } } });
+    // En dos playlists de la misma carpeta: se sabe la carpeta, no la playlist.
+    await createCollection(salsa, 'Giros', ['x']);
+    await settleDb();
+    play(5);
+    expect((await saved()).folders).toMatchObject({ [salsa]: { seconds: 17, playlists: { [list]: { seconds: 12 } } } });
+    // En dos carpetas no se adivina.
+    await createCollection(await createFolder('Bachata'), 'Otra', ['x']);
+    await settleDb();
+    play(5);
+    const row = await saved();
+    expect(row.totalSec).toBe(22);
+    expect(Object.keys(row.folders)).toEqual([salsa]);
+    expect(row.folders[salsa]!.seconds).toBe(17);
+  });
+
+  it('la misma canción seguida desde dos playlists suma en cada una', async () => {
+    const [tango, salsa] = [await createFolder('Tango'), await createFolder('Salsa')];
+    const p1 = await createCollection(tango, 'A', ['x']);
+    const p2 = await createCollection(salsa, 'B', ['x']);
+    player.playTracks(['x'], 0, { playlistId: p1 });
+    player.playNext(['x'], p2);
+    player.addToQueue(['x'], p1);
+    await settleDb();
+    for (let ended = 0; ended < 2; ended += 1) {
+      playOut();
+      await settleDb();
+    }
+    play(10);
+    const { folders } = await saved();
+    expect(folders).toMatchObject({ [tango]: { seconds: 110 }, [salsa]: { seconds: 100 } });
+  });
+
+  it('cruzando la medianoche, cada día recibe su parte de la carpeta', async () => {
+    clock = new Date(2026, 11, 31, 23, 59, 30).getTime();
+    const tango = await createFolder('Tango');
+    await put('x', await createCollection(tango, 'A', ['x']));
+    play(50);
+    await recorder.save();
+    expect([...rows.values()].map(({ day, folders }) => [day, folders[tango]!.seconds])).toEqual([['2026-12-31', 30], ['2027-01-01', 20]]);
+  });
+
+  it('al reabrir la app, la cola recuerda la playlist', async () => {
+    const tango = await createFolder('Tango');
+    const list = await createCollection(tango, 'A', ['x', 'y']);
+    let state: PlayerStateSnapshot | null = null;
+    playerDeps.saveState = async (snapshot) => void (state = structuredClone(snapshot));
+    playerDeps.loadState = async () => state;
+    player.playTracks(['x', 'y'], 0, { playlistId: list });
+    await settleDb();
+    player.pause();
+    const engine = new HtmlAudioEngine((audio = new FakeAudio()) as unknown as HTMLAudioElement);
+    recorder = new PracticeRecorder({ engine, save, createId: () => 'reabierta', now: () => clock });
+    player = new PlayerController({ ...playerDeps, engine });
+    await player.restore();
+    await settleDb();
+    player.play();
+    playOut();
+    await settleDb();
+    play(5);
+    await recorder.save();
+    expect(rows.get('reabierta')).toMatchObject({ totalSec: 105, folders: { [tango]: { seconds: 105, playlists: { [list]: { seconds: 105 } } } } });
+  });
+
+  it('cambiar la playlist mientras suena no toca lo ya oído; desde ahí cuenta como está ahora', async () => {
+    const [tango, salsa] = [await createFolder('Tango'), await createFolder('Salsa')];
+    const list = await createCollection(tango, 'A', ['x', 'y']);
+    player.playTracks(['x', 'y'], 0, { playlistId: list });
+    await settleDb();
+    play(10);
+    await editCollection(list, { name: 'Giros' });
+    await renameFolder(tango, 'Tango salón');
+    await settleDb();
+    play(10);
+    expect((await saved()).folders).toMatchObject({ [tango]: { name: 'Tango salón', seconds: 20, playlists: { [list]: { name: 'Giros', seconds: 20 } } } });
+    await moveCollection(list, salsa);
+    await settleDb();
+    play(10);
+    expect((await saved()).folders).toMatchObject({ [tango]: { seconds: 20 }, [salsa]: { seconds: 10 } });
+    // La que sigue ya estaba preparada: tampoco puede quedar en la playlist borrada.
+    await deleteCollection(list);
+    await settleDb();
+    playOut();
+    await settleDb();
+    play(5);
+    const row = await saved();
+    expect(row.totalSec).toBe(105);
+    expect(row.folders).toMatchObject({ [tango]: { seconds: 20 }, [salsa]: { seconds: 10 } });
+  });
+
+  it('editar la canción que suena no le quita la carpeta', async () => {
+    const tango = await createFolder('Tango');
+    await put('x', await createCollection(tango, 'A', ['x']));
+    play(10);
+    await player.refreshTracks(['x']);
+    await addToCollection(await createCollection(await createFolder('Otra'), 'B'), ['x']);
+    await settleDb();
+    play(10);
+    expect((await saved()).folders).toMatchObject({ [tango]: { seconds: 20 } });
+  });
+
+  it('si no se puede leer la carpeta, la canción suena y cuenta igual', async () => {
+    playerDeps.getOrigin = async () => Promise.reject(new Error('base cerrada'));
+    await put('sam', 'p');
+    play(10);
+    expect(await saved()).toMatchObject({ totalSec: 10, dances: { samba: 10 }, folders: {} });
+  });
+
+  it('lo guardado no cambia después, y redondear no inventa tiempo de Latin', async () => {
+    const ids: string[] = [];
+    for (const name of ['A', 'B', 'C']) {
+      const folder = await createFolder(name);
+      ids.push(folder);
+      await put('sam', await createCollection(folder, name, ['sam']));
+      play(10);
+      clock += 400;
+      audio.advanceTo(audio.currentTime + 0.4);
+    }
+    const row = await saved();
+    const before = structuredClone(row);
+    play(3);
+    expect(row).toEqual(before);
+    expect(row.dances.samba).toBe(31);
+    expect(ids.reduce((sum, id) => sum + row.folders[id]!.dances.samba!, 0)).toBe(31);
   });
 });

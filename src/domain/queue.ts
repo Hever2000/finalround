@@ -6,7 +6,13 @@ export interface QueueItem {
   /** Propio de la cola: el mismo tema puede estar dos veces. */
   id: string;
   trackId: string;
+  /** Playlist propia desde la que se agregó. Sin ella: un baile, la búsqueda u otra lista. */
+  playlistId?: string;
 }
+
+/** Si lo ya cargado para uno sirve para el otro. La misma canción desde otra playlist suma en otro lado. */
+export const isSameSong = (a: Omit<QueueItem, 'id'>, b: Omit<QueueItem, 'id'>): boolean =>
+  a.trackId === b.trackId && a.playlistId === b.playlistId;
 
 export interface QueueState {
   items: readonly QueueItem[];

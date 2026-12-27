@@ -1,7 +1,7 @@
 import type { DanceId } from './dances';
 import { tracksOfDance } from './library';
 import { shuffled } from './queue';
-import { isPlayable, warmupTracks, type RoutineBlock, type RoutinePlan } from './routine';
+import { isPlayable, isTimed, listedTracks, type RoutineBlock, type RoutinePlan } from './routine';
 import { planSimulation, setupSeconds, type Random, type SimulationPlan, type SimulationSong } from './simulation';
 import { planSongs, type PlannedSong } from './songPlan';
 import { positionAt, type Timeline, type TimelineSegment } from './timeline';
@@ -60,7 +60,7 @@ export function planRun({ blocks }: RoutinePlan, tracks: readonly Track[], rando
       const plan = planSimulation(block.setup, tracks);
       return [{ kind: 'final', block: index, seconds: setupSeconds(block.setup, tracks), plan, timeline: null }];
     }
-    const songs = planSongs(songsFor(block, tracks), block.durationSec, block.kind === 'dance' ? random : null);
+    const songs = planSongs(songsFor(block, tracks), block.durationSec, isTimed(block) ? random : null);
     return songs.map((song) => toItem(index, song));
   });
   return { blocks, items, blockSec: secondsPerBlock(blocks, items) };
@@ -69,7 +69,7 @@ export function planRun({ blocks }: RoutinePlan, tracks: readonly Track[], rando
 /** Las que pueden sonar en un bloque. El calentamiento conserva el orden elegido. */
 export function songsFor(block: RoutineBlock | undefined, tracks: readonly Track[]): Track[] {
   if (block?.kind === 'dance') return tracksOfDance(tracks, block.danceId).filter(isPlayable);
-  return block?.kind === 'warmup' ? warmupTracks(block, tracks) : [];
+  return block && block.kind !== 'final' ? listedTracks(block, tracks) : [];
 }
 
 /** Con menos que esto por delante no se empieza otra canción: ese tiempo pasa al ritmo siguiente. */
@@ -94,10 +94,10 @@ export function planUpcoming(run: RoutineRun, itemIndex: number, musicSec: numbe
   const plays = (track: Track) => inBlock.filter(({ item }) => item.song.trackId === track.id).length;
   const most = Math.max(...pool.map(plays));
   const rested = pool.filter((track) => plays(track) < most);
-  const isDance = run.blocks[block]!.kind === 'dance';
+  const mixed = isTimed(run.blocks[block]!);
   const current = run.items[itemIndex]!;
-  const planned = planSongs(pool, musicSec, isDance ? random : null, {
-    first: [...kept, ...(isDance ? shuffled(rested, random) : rested)],
+  const planned = planSongs(pool, musicSec, mixed ? random : null, {
+    first: [...kept, ...(mixed ? shuffled(rested, random) : rested)],
     previous: current.kind === 'song' ? byId.get(current.song.trackId) : undefined,
   });
   // Lo que no cambió sigue siendo el mismo elemento: su audio ya está preparado.
@@ -150,12 +150,12 @@ export const cutSong = (item: SongItem, seconds: number): SongItem => ({
 export const wholeSong = (item: SongItem, track: Track): SongItem => toItem(item.block, { track, playsSec: track.durationSec, cut: false });
 
 /**
- * Cierra un bloque antes de tiempo: lo que le quedaba pasa al próximo ritmo, y el
- * total no cambia. Las finales y el calentamiento no se estiran: si no queda
- * ningún ritmo, el entrenamiento termina antes.
+ * Cierra un bloque antes de tiempo: lo que le quedaba pasa al próximo ritmo o playlist, y
+ * el total no cambia. Las finales y el calentamiento no se estiran: si no queda
+ * ninguno, el entrenamiento termina antes.
  */
 export function carryOver(run: RoutineRun, block: number, leftSec: number): { run: RoutineRun; to: number } {
-  const to = run.blocks.findIndex(({ kind }, index) => index > block && kind === 'dance');
+  const to = run.blocks.findIndex((other, index) => index > block && isTimed(other));
   const blockSec = run.blockSec.map((seconds, index) => (index === block ? Math.max(0, seconds - leftSec) : index === to ? seconds + leftSec : seconds));
   return { run: { ...run, blockSec }, to };
 }

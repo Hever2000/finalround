@@ -6,6 +6,7 @@ import { Button } from '@/ui/Button';
 import { Sheet } from '@/ui/Sheet';
 import { showToast } from '@/ui/toast';
 import { SearchBox } from '../components/SearchBox';
+import { TrackCheck } from '../components/TrackCheck';
 
 interface AddTracksSheetProps {
   title: string;
@@ -63,20 +64,7 @@ export function AddTracksSheet({ title, hint, tracks, emptyText, onAdd, onClose 
           <ul>
             {visible.map((track) => (
               <li key={track.id}>
-                <label className="flex min-h-13 cursor-pointer items-center gap-3">
-                  <input
-                    type="checkbox"
-                    checked={selected.has(track.id)}
-                    onChange={() => toggle(track.id)}
-                    className="size-5 shrink-0 accent-(--action)"
-                  />
-                  <span className="min-w-0">
-                    <span className="block truncate">{track.title}</span>
-                    <span className="block truncate text-sm text-muted">
-                      {[track.artist, track.danceId ? t(`dances.${track.danceId}`) : t('library.noDance')].filter(Boolean).join(' · ')}
-                    </span>
-                  </span>
-                </label>
+                <TrackCheck track={track} checked={selected.has(track.id)} onToggle={() => toggle(track.id)} />
               </li>
             ))}
           </ul>

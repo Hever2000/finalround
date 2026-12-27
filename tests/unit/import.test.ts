@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createCollection, db } from '@/core/db';
+import { createCollectionInNewFolder, db } from '@/core/db';
 import { importTracks, titleFromFileName, type ImportDeps } from '@/core/import/importTracks';
 import { readTags } from '@/core/import/metadata';
 import { detectFormat } from '@/core/import/signature';
@@ -68,7 +68,7 @@ describe('importación', () => {
   });
 
   it('un duplicado se suma igual a la carpeta elegida', async () => {
-    const collectionId = await createCollection('folder', 'F');
+    const collectionId = await createCollectionInNewFolder('F', 'P', []);
     await importTracks([wavFile('a.wav')], target, undefined, deps);
     await importTracks([wavFile('a.wav')], { danceId: null, collectionId }, undefined, deps);
     expect((await db.collections.get(collectionId))?.trackIds).toHaveLength(1);
@@ -83,7 +83,7 @@ describe('importación', () => {
     it('con dos bailes en el título no adivina', async () => expect(await danceOf(titled('Tango y rumba', 'samba.mp3'))).toBeNull());
 
     it('también al importar a una carpeta propia', async () => {
-      const collectionId = await createCollection('folder', 'F');
+      const collectionId = await createCollectionInNewFolder('F', 'P', []);
       await importTracks([wavFile('Jive.wav', 200), wavFile('Tema.wav', 300)], { danceId: null, collectionId }, undefined, deps);
       const tracks = await db.tracks.toArray();
       expect(Object.fromEntries(tracks.map(({ title, danceId }) => [title, danceId]))).toEqual({ Jive: 'jive', Tema: null });
