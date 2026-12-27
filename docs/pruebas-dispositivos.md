@@ -190,5 +190,4 @@ App instalada.
 | 7.7 | Ajustes → Crear copia → Guardar archivo, con unos 50 temas. En iPhone, guardar cada parte con «Guardar en Archivos» | El panel se abre en cada parte. Juntas pesan como la música. Anotar cuánto tarda | | | | |
 | 7.8 | Con el archivo ya guardado fuera del teléfono, desinstalar, volver a instalar y restaurar la copia, eligiendo todas las partes juntas | Vuelven canciones, playlists, rutinas, estadísticas, perfil y ajustes. Las canciones suenan | | | | |
 | 7.9 | Repetir 7.7 con la biblioteca más grande que haya | No se cierra la app. Anotar el tamaño | | | | |
-| 7.10 | Abrir la app por primera vez después de actualizar a la 0.8.0, tocar «Entendido», cerrarla y volver a abrirla | El aviso del conteo aparece una sola vez y no tapa la barra de abajo | | | | |
-| 7.11 | Ajustes → Uso anónimo → apagarlo, cerrar la app y volver a abrirla | Sigue apagado | | | | |
+| 7.10 | Ajustes → Uso anónimo → apagarlo, cerrar la app y volver a abrirla | Sigue apagado | | | | |
