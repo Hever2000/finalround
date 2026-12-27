@@ -23,7 +23,7 @@ export interface DanceBlock {
 export interface PlaylistBlock {
   id: string;
   kind: 'playlist';
-  /** Los nombres son los últimos que se vieron: la playlist puede no existir más. */
+  /** Los nombres son los de cuando se guardó: solo se ven si la playlist no existe más. */
   origin: PlaylistOrigin;
   /** Sigue a la playlist: lo que se le agregue también suena. Si no, solo las elegidas. */
   whole: boolean;

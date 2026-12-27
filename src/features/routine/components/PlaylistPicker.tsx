@@ -68,7 +68,7 @@ export function PlaylistPicker({ routine: { plan, library } }: { routine: Edited
                     {block && <CheckIcon className="size-5 shrink-0" />}
                   </button>
                   {block && count > 0 && (
-                    <IconButton label={t('routine.chooseSongsOf', { name })} onClick={() => setOpenId(block.id)}>
+                    <IconButton label={t('routine.chooseSongsOf', { name })} className="-outline-offset-4 outline-on-action enabled:hover:bg-transparent" onClick={() => setOpenId(block.id)}>
                       <QueueIcon className="size-5" />
                     </IconButton>
                   )}

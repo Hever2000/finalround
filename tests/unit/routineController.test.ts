@@ -798,7 +798,7 @@ describe('convivencia', () => {
 describe('playlists propias', () => {
   const origin: PlaylistOrigin = { folderId: 'f', folderName: 'Shows', playlist: { id: 'p', name: 'Gala' } };
   const library = [song('g1', null), song('g2', null), song('g-samba', 'samba'), song('tango', 'tango')];
-  const gala = (ids: string[], current = createRoutine()) => togglePlaylist(current, origin, ids, library);
+  const gala = (ids: string[], initial = createRoutine()) => togglePlaylist(initial, origin, ids, library);
   const startWith = async (routinePlan: RoutinePlan) => {
     controller.start(routinePlan, null, library);
     await settle();

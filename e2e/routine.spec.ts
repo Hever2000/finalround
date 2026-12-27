@@ -703,7 +703,13 @@ test('si una canción no se puede leer, lo dice por su nombre y se puede volver 
 test('una playlist propia se entrena junto a un baile, y el tiempo queda en su carpeta', async ({ page }) => {
   test.setTimeout(150_000);
   const shot = async (name: string) => {
-    if (process.env.ROUTINE_SHOTS) await page.screenshot({ path: `${process.env.ROUTINE_SHOTS}/${name}.png`, animations: 'disabled', fullPage: true });
+    if (!process.env.ROUTINE_SHOTS) return;
+    const root = page.locator('html');
+    const original = (await root.getAttribute('data-theme'))!;
+    for (const theme of ['light', 'dark', original]) {
+      await root.evaluate((html, value) => html.setAttribute('data-theme', value), theme);
+      await page.screenshot({ path: `${process.env.ROUTINE_SHOTS}/${name}-${theme}.png`, animations: 'disabled', fullPage: true });
+    }
   };
   await page.goto('/library');
   await newFolder(page, 'Bachata');
@@ -764,7 +770,7 @@ test('una playlist propia se entrena junto a un baile, y el tiempo queda en su c
   await expect.poll(title).not.toBe(before);
   expect(['Obsesión', 'Propuesta']).toContain(await title());
   await expect(page.getByTestId('remaining')).toHaveText(/^7:[12]\d$|^7:30$/);
-  await page.getByRole('slider', { name: 'Velocidad' }).fill('120');
+  await page.getByRole('slider', { name: 'Velocidad' }).fill('1.2');
   await expect.poll(() => page.evaluate(() => document.querySelector('audio')!.playbackRate)).toBeCloseTo(1.2);
   await expectAdvancing(page);
   await passTime(page, 30);
@@ -792,7 +798,7 @@ test('una playlist propia se entrena junto a un baile, y el tiempo queda en su c
     await expect(split.getByRole('list', { name: 'Bachata' }).getByRole('listitem')).toHaveText([/^Nivel 1/]);
   }
 
-  // Borrada, la rutina guardada lo dice y no empieza hasta quitarla.
+  // Borrada, la rutina guardada lo dice, con el nombre que tenía al guardarla, y no empieza hasta quitarla.
   await page.goto('/library');
   await page.getByRole('link', { name: /^Nivel 1/ }).click();
   await button(page, 'Opciones de la lista').click();
@@ -801,9 +807,9 @@ test('una playlist propia se entrena junto a un baile, y el tiempo queda en su c
   await expect(page).not.toHaveURL(/collection/);
   await page.goto('/training/full');
   await button(page, /^Mezcla/).click();
-  await expect(page.getByRole('alert')).toHaveText('La playlist «Nivel 1» ya no existe. Quitala de la rutina.');
+  await expect(page.getByRole('alert')).toHaveText('La playlist «Básicos» ya no existe. Quitala de la rutina.');
   await expect(button(page, 'Comenzar')).toBeDisabled();
-  await blocks(page).first().getByRole('button', { name: /Nivel 1/ }).last().click();
+  await blocks(page).first().getByRole('button', { name: /Básicos/ }).last().click();
   await button(page, 'Quitar playlist').click();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(button(page, 'Comenzar')).toBeEnabled();
