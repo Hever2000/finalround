@@ -22,6 +22,16 @@ export interface FolderOrigin {
   playlist: { id: string; name: string } | null;
 }
 
+/** Cuando se sabe de qué playlist sale. */
+export type PlaylistOrigin = FolderOrigin & { playlist: NonNullable<FolderOrigin['playlist']> };
+
+/** Una playlist con su carpeta, con los nombres de ahora. `null` si alguna no existe. */
+export function originOf(playlistId: string, folders: readonly Folder[], collections: readonly Collection[]): PlaylistOrigin | null {
+  const playlist = collections.find(({ id }) => id === playlistId);
+  const folder = folders.find(({ id }) => id === playlist?.folderId);
+  return playlist && folder ? { folderId: folder.id, folderName: folder.name, playlist: { id: playlist.id, name: playlist.name } } : null;
+}
+
 /**
  * La carpeta que comparten todas esas playlists. Si están en más de una, no hay
  * forma de saber cuál se estaba practicando: `undefined`.

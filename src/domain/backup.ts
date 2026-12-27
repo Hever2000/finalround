@@ -95,10 +95,16 @@ const isSetup = (value: unknown): boolean =>
   (value.highlight === undefined || HIGHLIGHT_NUMBERS.some((number) => number === value.highlight)) &&
   isRows(value.slots, (slot) => isDance(slot.danceId) && isNumber(slot.durationSec) && (slot.trackId === null || isText(slot.trackId)));
 
+const isPlaylistOrigin = (value: unknown): boolean =>
+  isRow(value) && isText(value.folderId) && isText(value.folderName) &&
+  isRow(value.playlist) && isText(value.playlist.id) && isText(value.playlist.name);
+
 const isBlock = (block: Row): boolean => {
   if (!isText(block.id)) return false;
   if (block.kind === 'final') return isSetup(block.setup);
-  return isNumber(block.durationSec) && (block.kind === 'warmup' ? isTexts(block.trackIds) : block.kind === 'dance' && isDance(block.danceId));
+  if (!isNumber(block.durationSec)) return false;
+  if (block.kind === 'dance') return isDance(block.danceId);
+  return isTexts(block.trackIds) && (block.kind === 'warmup' || (block.kind === 'playlist' && typeof block.whole === 'boolean' && isPlaylistOrigin(block.origin)));
 };
 
 const isRoutine = (row: Row): boolean =>

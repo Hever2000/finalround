@@ -1,5 +1,6 @@
-import { moveInArray } from './collection';
+import { moveInArray, type Collection } from './collection';
 import type { DanceId } from './dances';
+import { originOf, type Folder, type PlaylistOrigin } from './folder';
 import { tracksOfDance } from './library';
 import { clampTo, editSlot, resolveSlots, setupSeconds, withHighlight, type Limits, type SimulationDrafts, type SimulationSetup } from './simulation';
 import type { Track } from './track';
@@ -18,6 +19,19 @@ export interface DanceBlock {
   durationSec: number;
 }
 
+/** Una playlist propia. Ocupa tiempo igual que un ritmo. */
+export interface PlaylistBlock {
+  id: string;
+  kind: 'playlist';
+  /** Los nombres son los últimos que se vieron: la playlist puede no existir más. */
+  origin: PlaylistOrigin;
+  /** Sigue a la playlist: lo que se le agregue también suena. Si no, solo las elegidas. */
+  whole: boolean;
+  /** Las que suenan. `withPlaylistSongs` las pone al día. */
+  trackIds: string[];
+  durationSec: number;
+}
+
 /** Con su propia copia de la configuración: cambiar el simulador no altera la rutina. */
 export interface FinalBlock {
   id: string;
@@ -27,7 +41,10 @@ export interface FinalBlock {
   name: string | null;
 }
 
-export type RoutineBlock = WarmupBlock | DanceBlock | FinalBlock;
+/** Los que se reparten el tiempo que dejan los demás. */
+export type TimedBlock = DanceBlock | PlaylistBlock;
+
+export type RoutineBlock = WarmupBlock | TimedBlock | FinalBlock;
 
 export interface RoutinePlan {
   totalSec: number;
@@ -59,7 +76,7 @@ export const withHighlights = (plan: RoutinePlan): RoutinePlan => ({
 
 export const TOTAL_STEP_SEC = 15 * 60;
 export const TOTAL_LIMITS: Limits = { min: TOTAL_STEP_SEC, max: 4 * 3600 };
-/** Lo mínimo que puede durar un ritmo. */
+/** Lo mínimo que puede durar un ritmo o una playlist. */
 export const MIN_DANCE_SEC = 60;
 export const WARMUP_LIMITS: Limits = { min: 60, max: 3600 };
 export const DEFAULT_WARMUP_SEC = 5 * 60;
@@ -91,11 +108,11 @@ export function routineBalance({ totalSec, blocks }: RoutinePlan, tracks: readon
   return { usedSec, spareSec: totalSec - usedSec };
 }
 
-const isDance = (block: RoutineBlock): block is DanceBlock => block.kind === 'dance';
+export const isTimed = (block: RoutineBlock): block is TimedBlock => block.kind === 'dance' || block.kind === 'playlist';
 
 /** Lo que dejan las finales y el calentamiento: es lo que se reparten los ritmos. */
 function danceTime(plan: RoutinePlan, tracks: readonly Track[]): number {
-  return routineBalance({ ...plan, blocks: plan.blocks.filter((block) => !isDance(block)) }, tracks).spareSec;
+  return routineBalance({ ...plan, blocks: plan.blocks.filter((block) => !isTimed(block)) }, tracks).spareSec;
 }
 
 /**
@@ -127,7 +144,7 @@ function share(total: number, weights: readonly number[]): number[] {
 /** Pone a cada ritmo su duración, en el orden en que suenan. Lo demás no se toca. */
 function withDanceTimes(plan: RoutinePlan, seconds: readonly number[]): RoutinePlan {
   let next = 0;
-  return { ...plan, blocks: plan.blocks.map((block) => (isDance(block) ? { ...block, durationSec: seconds[next++]! } : block)) };
+  return { ...plan, blocks: plan.blocks.map((block) => (isTimed(block) ? { ...block, durationSec: seconds[next++]! } : block)) };
 }
 
 /**
@@ -135,7 +152,7 @@ function withDanceTimes(plan: RoutinePlan, seconds: readonly number[]): RoutineP
  * que les queda, por igual o en las proporciones elegidas a mano.
  */
 function settle(plan: RoutinePlan, tracks: readonly Track[]): RoutinePlan {
-  const dances = plan.blocks.filter(isDance);
+  const dances = plan.blocks.filter(isTimed);
   // Sin ritmos no queda ninguna proporción que respetar.
   if (dances.length === 0) return { ...plan, customTimes: false };
   const weights = dances.map(({ durationSec }) => (plan.customTimes ? durationSec : 1));
@@ -147,7 +164,7 @@ function settle(plan: RoutinePlan, tracks: readonly Track[]): RoutinePlan {
  * los Highlights de su Paso Doble. Los ritmos se ajustan para seguir ocupando el resto.
  */
 export function refit(plan: RoutinePlan, tracks: readonly Track[]): RoutinePlan {
-  const adjustable = plan.blocks.some(isDance) && plan.blocks.some(({ kind }) => kind === 'final');
+  const adjustable = plan.blocks.some(isTimed) && plan.blocks.some(({ kind }) => kind === 'final');
   if (!adjustable || routineBalance(plan, tracks).spareSec === 0) return plan;
   const settled = settle(plan, tracks);
   // Si las finales no entran, no hay ajuste posible.
@@ -164,15 +181,48 @@ export function setTotal(plan: RoutinePlan, seconds: number, tracks: readonly Tr
   return settle({ ...plan, totalSec }, tracks);
 }
 
-/** Agrega el ritmo después de los que ya están, con una parte igual al promedio, o lo quita. */
-export function toggleDance(plan: RoutinePlan, danceId: DanceId, tracks: readonly Track[]): RoutinePlan {
-  if (plan.blocks.some((block) => block.id === danceId)) return removeBlock(plan, danceId, tracks);
-  const dances = plan.blocks.filter(isDance);
+export const toggleDance = (plan: RoutinePlan, danceId: DanceId, tracks: readonly Track[]): RoutinePlan =>
+  toggleTimed(plan, { id: danceId, kind: 'dance', danceId, durationSec: 0 }, tracks);
+
+export const playlistBlockId = (playlistId: string): string => `playlist-${playlistId}`;
+
+/** Entra completa; después se pueden elegir sus canciones. */
+export const togglePlaylist = (plan: RoutinePlan, origin: PlaylistOrigin, trackIds: readonly string[], tracks: readonly Track[]): RoutinePlan =>
+  toggleTimed(plan, { id: playlistBlockId(origin.playlist.id), kind: 'playlist', origin, whole: true, trackIds: [...trackIds], durationSec: 0 }, tracks);
+
+/** Agrega el bloque después de los que ya están, con una parte igual al promedio, o lo quita. */
+function toggleTimed(plan: RoutinePlan, added: TimedBlock, tracks: readonly Track[]): RoutinePlan {
+  if (plan.blocks.some((block) => block.id === added.id)) return removeBlock(plan, added.id, tracks);
+  const dances = plan.blocks.filter(isTimed);
   const durationSec = dances.reduce((sum, block) => sum + block.durationSec, 0) / Math.max(1, dances.length) || MIN_DANCE_SEC;
-  const last = plan.blocks.findLastIndex((block) => block.kind === 'dance');
+  const last = plan.blocks.findLastIndex(isTimed);
   const at = last === -1 ? plan.blocks.findIndex((block) => block.kind === 'warmup') + 1 : last + 1;
-  const blocks = plan.blocks.toSpliced(at, 0, { id: danceId, kind: 'dance', danceId, durationSec });
+  const blocks = plan.blocks.toSpliced(at, 0, { ...added, durationSec });
   return settle({ ...plan, blocks }, tracks);
+}
+
+/** Qué canciones suenan de una playlist. Los tiempos no cambian. */
+export function setPlaylistSongs(plan: RoutinePlan, id: string, { whole, trackIds }: Pick<PlaylistBlock, 'whole' | 'trackIds'>): RoutinePlan {
+  const blocks = plan.blocks.map((block) => (block.id === id && block.kind === 'playlist' ? { ...block, whole, trackIds: [...trackIds] } : block));
+  return { ...plan, blocks };
+}
+
+/**
+ * Pone al día cada playlist: sus nombres, su carpeta y las canciones que tiene. Si
+ * se borró, queda sin canciones y con el último nombre, para poder avisarlo.
+ */
+export function withPlaylistSongs(plan: RoutinePlan, folders: readonly Folder[], collections: readonly Collection[]): RoutinePlan {
+  if (!plan.blocks.some(({ kind }) => kind === 'playlist')) return plan;
+  const blocks = plan.blocks.map((block): RoutineBlock => {
+    if (block.kind !== 'playlist') return block;
+    const origin = originOf(block.origin.playlist.id, folders, collections);
+    const songs = (origin && collections.find(({ id }) => id === origin.playlist.id)?.trackIds) ?? [];
+    const trackIds = block.whole ? [...songs] : songs.filter((id) => block.trackIds.includes(id));
+    // Siempre con el mismo orden de campos: así se comparan dos planes.
+    const { id, kind, whole, durationSec } = block;
+    return { id, kind, origin: origin ?? block.origin, whole, trackIds, durationSec };
+  });
+  return { ...plan, blocks };
 }
 
 /** Lo agrega al principio o, si ya estaba, lo cambia en su lugar. `null` lo quita. */
@@ -221,18 +271,18 @@ export function moveBlock(plan: RoutinePlan, from: number, to: number): RoutineP
 
 /** Hasta dónde puede llegar un ritmo, dejándoles el mínimo a los demás. */
 export function danceLimits(plan: RoutinePlan, tracks: readonly Track[]): Limits {
-  const others = plan.blocks.filter(isDance).length - 1;
+  const others = plan.blocks.filter(isTimed).length - 1;
   return { min: MIN_DANCE_SEC, max: Math.max(MIN_DANCE_SEC, danceTime(plan, tracks) - others * MIN_DANCE_SEC) };
 }
 
 /**
- * Cambia un ritmo y compensa con los demás, en proporción a lo que tenían: la
+ * Cambia un ritmo o una playlist y compensa con los demás, en proporción a lo que tenían: la
  * suma no cambia, y el calentamiento y las finales tampoco. Un ritmo solo ocupa
  * siempre todo el tiempo.
  */
-export function setDanceDuration(plan: RoutinePlan, danceId: DanceId, seconds: number, tracks: readonly Track[]): RoutinePlan {
-  const dances = plan.blocks.filter(isDance);
-  const at = dances.findIndex((block) => block.danceId === danceId);
+export function setBlockDuration(plan: RoutinePlan, id: string, seconds: number, tracks: readonly Track[]): RoutinePlan {
+  const dances = plan.blocks.filter(isTimed);
+  const at = dances.findIndex((block) => block.id === id);
   if (at === -1 || dances.length < 2 || !Number.isFinite(seconds)) return plan;
   const chosen = clampTo(danceLimits(plan, tracks), seconds);
   const others = dances.toSpliced(at, 1).map(({ durationSec }) => durationSec);
@@ -296,16 +346,18 @@ export const isSamePlan = (a: RoutinePlan, b: RoutinePlan): boolean => same([a.t
 export const isSameFinal = (a: FinalChoice, b: FinalChoice): boolean => a.name === b.name && same(a.setup, b.setup);
 
 /** Las que siguen en la biblioteca, en el orden elegido. */
-export function warmupTracks({ trackIds }: WarmupBlock, tracks: readonly Track[]): Track[] {
+export function listedTracks({ trackIds }: WarmupBlock | PlaylistBlock, tracks: readonly Track[]): Track[] {
   const byId = new Map(tracks.map((track) => [track.id, track]));
   return trackIds.flatMap((id) => byId.get(id) ?? []).filter(isPlayable);
 }
 
 export type RoutineProblem =
-  /** Ni ritmos ni finales. */
+  /** Ni ritmos, ni playlists, ni finales. */
   | { kind: 'empty' }
   | { kind: 'overTime'; seconds: number }
   | { kind: 'noSongs'; blockId: string; danceId: DanceId }
+  /** Está vacía, no se eligió ninguna o se borró. */
+  | { kind: 'playlistNoSongs'; blockId: string }
   | { kind: 'warmupNoSongs'; blockId: string }
   /** `missing`: bailes de la final sin canción. */
   | { kind: 'finalIncomplete'; blockId: string; missing: number };
@@ -321,8 +373,9 @@ export function routineProblems(plan: RoutinePlan, tracks: readonly Track[]): Ro
       if (!tracksOfDance(tracks, block.danceId).some(isPlayable)) {
         problems.push({ kind: 'noSongs', blockId: block.id, danceId: block.danceId });
       }
-    } else if (block.kind === 'warmup') {
-      if (warmupTracks(block, tracks).length === 0) problems.push({ kind: 'warmupNoSongs', blockId: block.id });
+    } else if (block.kind !== 'final') {
+      const kind = block.kind === 'warmup' ? 'warmupNoSongs' : 'playlistNoSongs';
+      if (listedTracks(block, tracks).length === 0) problems.push({ kind, blockId: block.id });
     } else {
       const missing = missingSongs(block.setup, tracks);
       if (missing > 0) problems.push({ kind: 'finalIncomplete', blockId: block.id, missing });

@@ -4,8 +4,8 @@ import { formatTime } from '@/domain/format';
 
 export interface ProgressSegment {
   seconds: number;
-  /** El color es el de la disciplina. `null`: neutro. `gap`: un hueco. */
-  tone: DanceId | null | 'gap';
+  /** El color es el de la disciplina, o el de las carpetas propias. `null`: neutro. `gap`: un hueco. */
+  tone: DanceId | 'folder' | null | 'gap';
 }
 
 interface SegmentedProgressProps {
@@ -14,8 +14,9 @@ interface SegmentedProgressProps {
   currentTime: number;
 }
 
-function fillOf(tone: DanceId | null): string {
+function fillOf(tone: DanceId | 'folder' | null): string {
   if (!tone) return 'bg-text';
+  if (tone === 'folder') return 'bg-folder';
   return getDance(tone).discipline === 'latin' ? 'bg-latin' : 'bg-standard';
 }
 

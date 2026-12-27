@@ -7,6 +7,7 @@ export function useBlockName(blocks: readonly RoutineBlock[]): (block: RoutineBl
   const finals = blocks.filter(({ kind }) => kind === 'final');
   return (block) => {
     if (block.kind === 'dance') return t(`dances.${block.danceId}`);
+    if (block.kind === 'playlist') return block.origin.playlist.name;
     if (block.kind === 'warmup') return t('routine.warmup');
     if (finals.length < 2) return t('routine.final');
     return t('routine.finalNumber', { number: finals.findIndex(({ id }) => id === block.id) + 1 });

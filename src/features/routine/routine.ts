@@ -16,12 +16,14 @@ export const routine = new RoutineController({
   keepScreenAwake,
   random: Math.random,
   now: Date.now,
-  describe: ({ segment, song }, item, name) => {
+  describe: ({ block, segment, song }, item, name) => {
     const album = name ?? i18next.t('routine.title');
     if (item.kind === 'final') {
       return { ...describeFinal(item.plan.songs, segment?.kind ?? 'dance', segment?.dance ?? 0), album };
     }
     const { danceId, title, artist } = song;
+    // De una playlist propia importa cuál es, no a qué baile pertenece cada canción.
+    if (block.kind === 'playlist') return { title, artist: artist || block.origin.playlist.name, album, artwork: [danceArtwork(danceId)] };
     return { title, artist: danceId ? i18next.t(`dances.${danceId}`) : artist, album, artwork: [danceArtwork(danceId)] };
   },
 });

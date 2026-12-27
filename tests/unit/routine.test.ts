@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import type { Collection } from '@/domain/collection';
 import type { DanceId } from '@/domain/dances';
+import type { Folder, PlaylistOrigin } from '@/domain/folder';
 import {
   MAX_FINALS, MIN_DANCE_SEC, addFinal, blockSeconds, completeFinals, countFinals, createRoutine, danceLimits, finalPlaces, isSameFinal, isSamePlan, isUnconfigured, moveBlock, pickFinalSong, redistribute, refit, removeBlock, replaceFinal,
-  routineBalance, routineProblems, setDanceDuration, setFinals, setTotal, setWarmup, toggleDance, type DanceBlock, type RoutinePlan,
+  routineBalance, routineProblems, setBlockDuration, setFinals, setTotal, setPlaylistSongs, setWarmup, toggleDance, togglePlaylist, withPlaylistSongs, type DanceBlock, type RoutinePlan,
 } from '@/domain/routine';
-import { carryOver, firstItemOf, nextBlockItem, planRun, planUpcoming, replaceUpcoming, routinePosition, type RoutineRun } from '@/domain/routineRun';
+import { carryOver, firstItemOf, otherSong, songsFor, nextBlockItem, planRun, planUpcoming, replaceUpcoming, routinePosition, type RoutineRun } from '@/domain/routineRun';
 import { applyDurationToAll, createSetup, setupSeconds, type SimulationSetup } from '@/domain/simulation';
 import { planSongs } from '@/domain/songPlan';
 import { buildTimeline } from '@/domain/timeline';
@@ -26,7 +28,7 @@ const order = (plan: RoutinePlan) => plan.blocks.map(({ id }) => id);
 const places = (plan: RoutinePlan) => finalPlaces(plan, 'final-1').map(({ to, after }) => [to, after?.id ?? null]);
 const minutes = (plan: RoutinePlan) => plan.blocks.map((block) => [block.id, blockSeconds(block, finalTracks) / MIN]);
 
-const set = (id: DanceId, mins: number) => (plan: RoutinePlan) => setDanceDuration(plan, id, mins * MIN, finalTracks);
+const set = (id: DanceId, mins: number) => (plan: RoutinePlan) => setBlockDuration(plan, id, mins * MIN, finalTracks);
 const danceSum = (plan: RoutinePlan) => plan.blocks.reduce((sum, block) => sum + (block.kind === 'dance' ? block.durationSec : 0), 0);
 const warm = (mins: number) => (plan: RoutinePlan) => setWarmup(plan, { durationSec: mins * MIN, trackIds: ['x'] }, finalTracks);
 
@@ -115,8 +117,8 @@ describe('tiempos a mano', () => {
     expect(danceLimits(plan, [])).toEqual({ min: MIN, max: 13 * MIN });
     expect(minutes(set('jive', 500)(plan))).toEqual([['samba', 1], ['rumba', 1], ['jive', 13]]);
     expect(minutes(set('jive', -5)(plan))).toEqual([['samba', 7], ['rumba', 7], ['jive', 1]]);
-    expect(setDanceDuration(plan, 'jive', Number.NaN, [])).toBe(plan);
-    expect(setDanceDuration(plan, 'tango', 600, [])).toBe(plan);
+    expect(setBlockDuration(plan, 'jive', Number.NaN, [])).toBe(plan);
+    expect(setBlockDuration(plan, 'tango', 600, [])).toBe(plan);
   });
 
   it('un ritmo solo ocupa todo: no hay con quién compensar', () => {
@@ -130,7 +132,7 @@ describe('tiempos a mano', () => {
     const ids: DanceId[] = ['samba', 'chaChaCha', 'rumba', 'pasoDoble', 'jive', 'slowWaltz', 'tango', 'vienneseWaltz', 'slowFoxtrot', 'quickstep'];
     let plan = build((p) => setTotal(p, 45 * MIN, []), ...ids.map(dance), withFinal, warm(7));
     for (let step = 0; step < 3000; step += 1) {
-      plan = setDanceDuration(plan, ids[Math.floor(random() * 10)]!, random() * 3000 - 200, finalTracks);
+      plan = setBlockDuration(plan, ids[Math.floor(random() * 10)]!, random() * 3000 - 200, finalTracks);
       const seconds = plan.blocks.flatMap((block) => (block.kind === 'dance' ? [block.durationSec] : []));
       expect(seconds.every((each) => Number.isInteger(each) && each >= MIN_DANCE_SEC)).toBe(true);
       expect(danceSum(plan)).toBe(28 * MIN);
@@ -386,5 +388,101 @@ describe('posición durante la rutina', () => {
     expect(longer.reduce((sum, { seconds }) => sum + seconds, 0)).toBe(500);
     expect(planUpcoming(samba, 0, 10, three, () => 0)).toEqual([]);
     expect(replaceUpcoming(samba, 0, longer).items).toEqual([first, ...longer]);
+  });
+});
+
+const block = (plan: RoutinePlan) => plan.blocks.find(({ id }) => id === 'playlist-m')!;
+
+describe('playlists propias', () => {
+  const stamp = { order: 0, createdAt: 1, updatedAt: 1 };
+  const folders: Folder[] = [{ id: 'f', name: 'Tango', ...stamp }, { id: 'g', name: 'Shows', ...stamp, order: 1 }];
+  const list = (id: string, folderId: string, name: string, trackIds: string[]): Collection => ({ id, folderId, name, trackIds, ...stamp });
+  const tracks = [song('m1', null), song('m2', null), song('m3', null), song('samba1', 'samba'), song('t', 'tango'), ...finalTracks];
+  const origin: PlaylistOrigin = { folderId: 'f', folderName: 'Tango', playlist: { id: 'm', name: 'Milongas' } };
+  const gala: PlaylistOrigin = { folderId: 'g', folderName: 'Shows', playlist: { id: 's', name: 'Gala' } };
+  const milongas = (plan: RoutinePlan) => togglePlaylist(plan, origin, ['m1', 'm2', 'm3'], tracks);
+
+  it('se reparte el tiempo con los ritmos y las finales, y los cambios a mano compensan entre todos', () => {
+    const plan = build(dance('samba'), withFinal, milongas);
+    expect(minutes(plan)).toEqual([['samba', 25], ['playlist-m', 25], ['final-1', 10]]);
+    const edited = setBlockDuration(plan, 'playlist-m', 40 * MIN, finalTracks);
+    expect(minutes(edited)).toEqual([['samba', 10], ['playlist-m', 40], ['final-1', 10]]);
+    expect(danceLimits(plan, finalTracks)).toEqual({ min: MIN, max: 49 * MIN });
+    expect(minutes(redistribute(edited, finalTracks))).toEqual(minutes(plan));
+    expect(minutes(milongas(plan))).toEqual([['samba', 50], ['final-1', 10]]);
+  });
+
+  it('alcanza con una playlist: sin ritmos ni finales también se puede empezar', () => {
+    const plan = build(milongas);
+    expect(minutes(plan)).toEqual([['playlist-m', 60]]);
+    expect(routineProblems(plan, tracks)).toEqual([]);
+    const run = planRun(plan, tracks, () => 0);
+    expect(run.blockSec).toEqual([3600]);
+    expect(new Set(run.items.map((item) => item.kind === 'song' && item.song.trackId))).toEqual(new Set(['m1', 'm2', 'm3']));
+  });
+
+  it('una carpeta que se llama Tango no trae las canciones del baile Tango', () => {
+    const plan = build(milongas, dance('tango'));
+    expect(songsFor(plan.blocks[0], tracks).map(({ id }) => id)).toEqual(['m1', 'm2', 'm3']);
+    expect(songsFor(plan.blocks[1], tracks).map(({ id }) => id)).toEqual(['t', 'f-tango'].filter((id) => tracks.some((track) => track.id === id)));
+  });
+
+  it('entera sigue a la playlist; con canciones elegidas, no se suman las nuevas', () => {
+    const longer = [list('m', 'f', 'Milongas', ['m3', 'm1', 'samba1', 'm2'])];
+    const whole = build(milongas);
+    expect(block(withPlaylistSongs(whole, folders, longer))).toMatchObject({ whole: true, trackIds: ['m3', 'm1', 'samba1', 'm2'] });
+    const chosen = setPlaylistSongs(whole, 'playlist-m', { whole: false, trackIds: ['m1', 'm3'] });
+    expect(minutes(chosen)).toEqual(minutes(whole));
+    expect(block(withPlaylistSongs(chosen, folders, longer))).toMatchObject({ whole: false, trackIds: ['m3', 'm1'] });
+    // La que se quitó de la playlist deja de sonar.
+    expect(block(withPlaylistSongs(chosen, folders, [list('m', 'f', 'Milongas', ['m2', 'm3'])]))).toMatchObject({ trackIds: ['m3'] });
+  });
+
+  it('renombrada o movida, toma los datos de ahora', () => {
+    const moved = withPlaylistSongs(build(milongas), folders, [list('m', 'g', 'Salón', ['m1'])]);
+    expect(block(moved)).toMatchObject({ origin: { folderId: 'g', folderName: 'Shows', playlist: { id: 'm', name: 'Salón' } } });
+  });
+
+  it('borrada, vacía o sin ninguna elegida: no se puede empezar, y conserva el nombre para avisarlo', () => {
+    const problem = [{ kind: 'playlistNoSongs', blockId: 'playlist-m' }];
+    const gone = withPlaylistSongs(build(milongas), folders, []);
+    expect(block(gone)).toMatchObject({ trackIds: [], origin });
+    expect(routineProblems(gone, tracks)).toEqual(problem);
+    expect(routineProblems(withPlaylistSongs(build(milongas), folders, [list('m', 'f', 'Milongas', [])]), tracks)).toEqual(problem);
+    expect(routineProblems(setPlaylistSongs(build(milongas), 'playlist-m', { whole: false, trackIds: [] }), tracks)).toEqual(problem);
+  });
+
+  it('cambiar una playlist no es editar la rutina guardada', () => {
+    const plan = build(milongas);
+    const later = [list('m', 'g', 'Salón', ['m1', 'samba1'])];
+    const now = (some: RoutinePlan) => withPlaylistSongs(some, folders, later);
+    expect(isSamePlan(now(plan), now(structuredClone(plan)))).toBe(true);
+    expect(isSamePlan(now(setPlaylistSongs(plan, 'playlist-m', { whole: false, trackIds: ['m1'] })), now(plan))).toBe(false);
+    const dances = build(dance('samba'));
+    expect(withPlaylistSongs(dances, folders, later)).toBe(dances);
+  });
+
+  it('recibe el tiempo que deja otro, y lo pasa: también entre playlists', () => {
+    const plan = build(milongas, (p) => togglePlaylist(p, gala, ['samba1'], tracks), withFinal);
+    const run = planRun(plan, tracks, () => 0);
+    const { run: next, to } = carryOver(run, 0, 600);
+    expect(to).toBe(1);
+    expect(next.blockSec).toEqual([run.blockSec[0]! - 600, run.blockSec[1]! + 600, run.blockSec[2]]);
+    expect(carryOver(run, 1, 600).to).toBe(-1);
+  });
+
+  it('otra canción y lo que completa el tiempo salen de la misma playlist', () => {
+    const run = planRun(build(milongas, dance('samba')), tracks, () => 0);
+    expect(['m1', 'm2', 'm3']).toContain(otherSong(run, 0, tracks, () => 0)?.id);
+    const more = planUpcoming(run, 0, 1000, tracks, () => 0);
+    expect(more.every(({ song: { trackId } }) => trackId.startsWith('m'))).toBe(true);
+    const onlySamba = planRun(build((p) => togglePlaylist(p, gala, ['samba1'], tracks)), tracks, () => 0);
+    expect(otherSong(onlySamba, 0, tracks, () => 0)).toBeNull();
+  });
+
+  it('una final dentro de la rutina sigue siendo de los cinco bailes', () => {
+    const run = planRun(build(milongas, withFinal), tracks, () => 0);
+    const last = run.items.at(-1)!;
+    expect(last.kind === 'final' && last.plan.songs.map(({ danceId }) => danceId)).toEqual(['chaChaCha', 'samba', 'rumba', 'pasoDoble', 'jive']);
   });
 });

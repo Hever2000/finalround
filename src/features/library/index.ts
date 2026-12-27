@@ -1,5 +1,6 @@
 export { DanceSelect } from './components/DanceSelect';
 export { SearchBox } from './components/SearchBox';
+export { TrackCheck } from './components/TrackCheck';
 export { TrackList } from './components/TrackList';
 export { openImport, useImportStore } from './importStore';
 export { CollectionPage } from './pages/CollectionPage';

@@ -16,7 +16,7 @@ export interface PracticeDeps {
 /** Cada cuánto se guarda mientras suena. También al pausar y al ocultarse la app. */
 export const SAVE_EVERY_SEC = 15;
 
-export type RecordingSummary = Pick<Workout, 'totalSec' | 'dances' | 'finals' | 'routineName' | 'completed'>;
+export type RecordingSummary = Pick<Workout, 'totalSec' | 'dances' | 'folders' | 'finals' | 'routineName' | 'completed'>;
 
 /** Lo que suena de una vez, con un registro por día. En memoria va sin redondear. */
 class Recording {
@@ -67,15 +67,23 @@ class Recording {
   summary(): RecordingSummary {
     const parts = [...this.parts.values()];
     const dances: Workout['dances'] = {};
+    const folders: Workout['folders'] = {};
     for (const part of parts) {
-      for (const [id, seconds] of Object.entries(part.dances)) {
-        const danceId = id as keyof Workout['dances'];
-        dances[danceId] = (dances[danceId] ?? 0) + seconds;
+      addDances(dances, part.dances);
+      for (const [id, { name, seconds, playlists, dances: inFolder }] of Object.entries(part.folders)) {
+        const folder = (folders[id] ??= { name, seconds: 0, playlists: {}, dances: {} });
+        folder.name = name;
+        folder.seconds += seconds;
+        addDances(folder.dances, inFolder);
+        for (const [key, playlist] of Object.entries(playlists)) {
+          folder.playlists[key] = { name: playlist.name, seconds: (folder.playlists[key]?.seconds ?? 0) + playlist.seconds };
+        }
       }
     }
     return {
       totalSec: Math.round(this.totalSec),
       dances: rounded(dances),
+      folders: roundedFolders(folders),
       finals: parts.reduce((sum, { finals }) => sum + finals, 0),
       routineName: this.routineName,
       completed: this.completed,
@@ -110,6 +118,10 @@ class Recording {
     }
     this.unsaved.add(part);
   }
+}
+
+function addDances(to: Workout['dances'], from: Workout['dances']): void {
+  for (const [id, seconds] of Object.entries(from)) to[id as DanceId] = (to[id as DanceId] ?? 0) + seconds;
 }
 
 function rounded(dances: Workout['dances']): Workout['dances'] {

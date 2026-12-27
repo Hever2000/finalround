@@ -45,14 +45,16 @@ El icono del perfil va a la izquierda del título en todo `PageHeader`. `ui` no 
 
 ## Datos
 
-Base `finalround`, versión 7 (`src/core/db/database.ts`).
+Base `finalround`, versión 8 (`src/core/db/database.ts`).
 
 | Tabla | Contenido |
 |---|---|
 | `tracks` | Metadatos: título, artista, álbum, duración, MIME, tamaño, `danceId`, favorito, tempo en pulsos por minuto y su origen, huella, fechas y, en un Paso Doble, sus [Highlights](#highlights-del-paso-doble) |
 | `audioFiles` | `trackId` y `Blob`. Aparte, para que una lista nunca cargue audio |
-| `collections` | Carpetas y playlists: tipo, nombre y `trackIds` en orden |
-| `settings` | Idioma, tema, perfil (nombre, descripción y foto) y borradores del simulador y de la rutina |
+| `folders` | [Carpetas propias](#carpetas-y-playlists-propias): nombre y orden. Se agregó en la versión 8 |
+| `collections` | Playlists: carpeta, nombre, orden y `trackIds` en orden |
+| `playlistCovers` | Imagen elegida para una playlist. Sin fila, se ve la portada gris. Se agregó en la versión 8 |
+| `settings` | Idioma, tema, perfil (nombre, descripción y foto), lo elegido para Inicio y borradores del simulador y de la rutina |
 | `playerState` | Cola, posición, velocidad y volumen |
 | `simulations` | Configuraciones guardadas del simulador: nombre, bailes en orden, canciones y tiempos |
 | `renderParts` | Temporal: tramos de audio de la simulación o la rutina en curso. Se agregó en la versión 2 |
@@ -66,7 +68,19 @@ Base `finalround`, versión 7 (`src/core/db/database.ts`).
 - "Sin clasificar" muestra los temas sin baile que tampoco están en una colección.
 - Al importar sin elegir baile, `domain/detectDance.ts` lo toma del título y, si no dice nada, del nombre del archivo. Si nombra dos o más, queda `null`. `organizeByTitle` hace lo mismo, solo por título, con lo que está sin clasificar.
 - No hay índices únicos, salvo las claves primarias, por un fallo de WebKit ya documentado. Los duplicados se detectan por huella (tamaño más tres muestras del archivo).
-- Para cambiar el esquema se agrega otra versión; las anteriores no se modifican. La 2 y la 3 solo suman una tabla cada una. `tests/unit/covers.test.ts` y `e2e/artwork.spec.ts` abren una base de la versión 2 y comprueban que todo sigue ahí. La 6 agrega a cada entrenamiento su día y de dónde salió; los anteriores quedan sin canciones, porque ese dato no se guardaba (`tests/unit/routineStorage.test.ts`). La 7 pone el 2.º Highlight en las finales ya guardadas, sueltas o dentro de una rutina.
+- Para cambiar el esquema se agrega otra versión; las anteriores no se modifican. La 2 y la 3 solo suman una tabla cada una. `tests/unit/covers.test.ts` y `e2e/artwork.spec.ts` abren una base de la versión 2 y comprueban que todo sigue ahí. La 6 agrega a cada entrenamiento su día y de dónde salió; los anteriores quedan sin canciones, porque ese dato no se guardaba (`tests/unit/routineStorage.test.ts`). La 7 pone el 2.º Highlight en las finales ya guardadas, sueltas o dentro de una rutina. La 8 pone cada lista suelta dentro de una carpeta (`e2e/upgrade.spec.ts` abre una base de la versión 7).
+- **No hay vuelta atrás:** la 0.6.0 no puede abrir una base de la versión 8. Un problema se corrige con otra versión, no publicando la anterior.
+
+### Carpetas y playlists propias
+
+- **Latin y Standard no son filas** de `folders`: ninguna función que renombra, ordena o elimina carpetas puede alcanzarlas.
+- **Siempre por id, nunca por nombre.** Una carpeta puede llamarse «Tango», como el baile, o como otra que ya se borró.
+- **No hay playlists sueltas.** Crear una, o moverla, a una carpeta que no existe falla sin cambiar nada. Eliminar una carpeta quita sus playlists, sus portadas y sus lugares en Inicio en una sola transacción; las canciones quedan.
+- **Conversión** (`upgradeCollections` en `domain/folder.ts`, la misma para la base y para las copias de seguridad): cada «carpeta» de antes, que era una lista, pasa a ser una carpeta con una playlist adentro. Las playlists van a una carpeta sin nombre, que se muestra como «Mis playlists» en el idioma de la app. Las listas conservan su id, y los de las carpetas salen de ellos: repetir la conversión no duplica.
+
+### Inicio (`domain/home.ts`)
+
+`homeLayout` guarda solo lo que se muestra, en orden: `dance:samba` o `playlist:<id>`. Sin nada guardado se ven los diez bailes, como siempre. Ocultar es no estar en la lista, así que una playlist nueva no aparece sola. Cada cambio lee y escribe en una transacción, y se ignora lo que ya no existe o no se reconoce.
 
 ### Copia de seguridad (`core/backup`)
 
@@ -84,7 +98,7 @@ Un ZIP sin comprimir con `finalround.json` (los datos), `musica/` y la foto del 
 - **Restaurar es sumar.** Una canción que ya está se reconoce por su huella y las listas pasan a apuntar a ella. Solo se le completa lo vacío: baile, favorito y tempo. Las filas con el mismo id y los ajustes ya elegidos quedan como estaban.
 - **Si se corta, se repite.** Cada canción se guarda en su propia transacción y el resto en una sola al final. Repetirla no duplica nada.
 - **Primero se revisa.** `parseManifest` controla todos los datos antes de escribir: una fila mal formada rompería las pantallas en cada arranque.
-- **Versiones.** La copia lleva la versión de la base (`SCHEMA_VERSION` en `domain/backup.ts`). Al cambiar la base, una prueba falla hasta que se decida cómo convertir las copias anteriores. Una copia de la versión 6 se acepta y queda con el 2.º Highlight. Una app anterior no abre una copia de la 7: avisa que es más nueva.
+- **Versiones.** La copia lleva la versión de la base (`SCHEMA_VERSION` en `domain/backup.ts`). Al cambiar la base, una prueba falla hasta que se decida cómo convertir las copias anteriores. Una copia de la versión 6 se acepta y queda con el 2.º Highlight. Las listas sueltas de una copia de la 6 o la 7 entran en carpetas, como en la base. Una app anterior no abre una copia más nueva: lo avisa.
 - Quedan afuera las tapas y los Highlights de cada canción, que se vuelven a sacar de cada archivo, la cola y los borradores.
 - Guardar pide un segundo toque: iOS solo abre el panel de compartir como respuesta directa a uno. En los demás se descarga.
 
@@ -268,13 +282,14 @@ Las canciones sintéticas (`tests/helpers/pasoDoble.ts`) sirven para comparar ve
 
 | Archivo | Qué hace |
 |---|---|
-| `domain/routine.ts` | Bloques (calentamiento, ritmo, final), reparto del tiempo y problemas que impiden empezar |
+| `domain/routine.ts` | Bloques (calentamiento, ritmo, playlist propia, final), reparto del tiempo y problemas que impiden empezar |
 | `domain/songPlan.ts` | Canciones que llenan un bloque |
 | `domain/routineRun.ts` | Lista de lo que suena y posición: actividad, restante, siguiente, progreso |
 | `features/routine/RoutineController.ts` | Estados, sesión de audio, encadenado y limpieza |
 | `features/routine/draftStore.ts` | La rutina que se está armando, con guardado automático |
 
 - **Reparto:** lo que dejan las finales y el calentamiento se divide por igual, en segundos enteros. Los ritmos siempre ocupan todo ese tiempo: si uno cambia, los demás compensan en proporción a lo que tenían, con un mínimo de un minuto. Con tiempos puestos a mano (`customTimes`), al cambiar el total, una final o el calentamiento se conservan las proporciones. Un arrastre se calcula desde donde empezó, para que ir hasta el tope y volver no pierda el reparto anterior. Si no entra el mínimo de cada ritmo, se informa.
+- **Playlists propias:** un bloque `playlist` se reparte el tiempo igual que un ritmo (`isTimed`), y todo lo que sigue sobre ritmos vale también para él. Puede sonar entera o solo con las canciones elegidas. `withPlaylistSongs` pone al día nombres, carpeta y canciones al mostrar la rutina y al empezarla, sin tocar lo guardado: cambiar una playlist en Música no deja la rutina «con cambios sin guardar». Si se borró, el bloque queda sin canciones y no se puede empezar. Ya empezada, la rutina usa lo que había en ese momento.
 - **Finales:** cada bloque guarda una copia de la configuración del simulador y usa sus mismas funciones (`setupSeconds`, `planSimulation`, `renderSimulation`). Una final agregada antes de elegir ninguna canción toma la configuración del simulador cuando ahí están todas. Las demás no cambian solas: si después falta una canción, se elige desde la rutina y el resto queda igual.
 - **Qué se graba antes:** solo las finales y las canciones que terminan antes de tiempo, porque en iPhone no se puede bajar el volumen. Las enteras suenan desde su archivo. Una hora entera en un WAV serían unos 635 MB.
 - **Encadenado:** todos los `Blob` se leen al preparar. En `ended`, la fuente siguiente ya está lista y no se consulta la base, salvo para un reajuste. También queda lista la primera del bloque próximo, para saltar sin espera.
@@ -299,7 +314,10 @@ La preparación de una rutina de 60 minutos (una final de 8:10, un calentamiento
 
 - **Se mide en el motor de audio, no en cada pantalla.** Todo suena por el mismo `<audio>`, así que hay un solo lugar donde contar y nada puede sumarse dos veces. Cada fuente dice qué contiene (`AudioSource.content`); el motor no sabe de rutinas ni de finales.
 - **Tiempo:** lo que avanzó la posición del audio, con lo que pasó en el reloj como tope. Un salto adelanta solo la posición; un corte, solo el reloj: ninguno suma. No hay temporizadores: si el sistema congela la página y la música sigue, al volver avanzaron los dos y se cuenta. Es tiempo real, también con la velocidad cambiada.
-- **Qué suma a cada baile:** su canción, suelta, en una rutina o dentro de una final. El calentamiento y la música sin baile suman solo al total. Los descansos, a nada.
+- **Qué suma a cada baile:** su canción, suelta, en una rutina o dentro de una final. El calentamiento suma solo al total. Los descansos, a nada.
+- **Qué suma a cada carpeta propia:** lo que se puso desde una de sus playlists. La cola guarda `playlistId` en cada elemento, así que el origen sigue al mezclar, al reordenar y al volver a abrir la app; `getOrigin` lo convierte en carpeta al cargar la canción. En una rutina lo da el bloque. Sin playlist de origen (la búsqueda, favoritas), una canción con baile suma solo a su baile, y una sin baile, a su carpeta si está en una sola. Si no, solo al total.
+- **Una Samba puesta desde una carpeta propia** suma a `dances` y a la carpeta. `FolderTime.dances` guarda esa parte: el tiempo por baile la incluye, y el reparto la cuenta solo en la carpeta. Cada segundo está en un solo grupo y los porcentajes suman 100.
+- **El historial no se reescribe.** Mover o borrar una playlist no cambia lo ya practicado. Si la carpeta existe se muestra con su nombre actual; si no, con el que tenía. Lo anterior a la versión 8 no tiene carpetas, porque ese dato no se guardaba.
 - **Una reproducción** son 10 segundos oídos, o la mitad en una canción más corta. Pausar y seguir no cuenta otra; repetirla, sí.
 - **Una final** cuenta si llegó al final sin saltear ningún baile. **Un entrenamiento completo**, si terminó sin saltear actividades.
 - **Guardado:** cada 15 s de música, al pausar, al cambiar de sección, al terminar y al ocultarse la app. Siempre se reescribe la misma fila, así que guardar de más no duplica. Si falla, se intenta en el próximo. A la medianoche empieza otra fila.

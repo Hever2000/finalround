@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router';
 import { formatTime } from '@/domain/format';
-import { useLibrary } from '@/features/library';
+import { withPlaylistSongs } from '@/domain/routine';
+import { useLibrary, type Library } from '@/features/library';
 import { Button } from '@/ui/Button';
 import { AlertIcon } from '@/ui/icons';
 import { PageHeader } from '@/ui/Page';
@@ -83,8 +84,10 @@ function FinishedView({ onLeave }: { onLeave: () => void }) {
 function FailedView({ onLeave }: { onLeave: () => void }) {
   const { t } = useTranslation();
   const { failure, name } = useRoutine((state) => state);
-  const tracks = useLibrary()?.tracks;
+  const library = useLibrary();
   if (!failure) return null;
+  const retry = ({ tracks, folders, collections }: Library) =>
+    routine.start(withPlaylistSongs(useRoutineDraft.getState().plan, folders, collections), name, tracks);
   return (
     <div className="max-w-md">
       <PageHeader title={t('routine.failed')} />
@@ -93,7 +96,7 @@ function FailedView({ onLeave }: { onLeave: () => void }) {
         <p>{t(`routine.failures.${failure.kind}`, { title: 'title' in failure ? failure.title : '' })}</p>
       </div>
       <div className="mt-6 flex flex-wrap gap-2">
-        <Button disabled={!tracks} onClick={() => routine.start(useRoutineDraft.getState().plan, name, tracks!)}>
+        <Button disabled={!library} onClick={() => retry(library!)}>
           {t('routine.retry')}
         </Button>
         <Button variant="secondary" onClick={onLeave}>

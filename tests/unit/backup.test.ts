@@ -145,6 +145,26 @@ describe('copia de seguridad', () => {
     expect((await db.tracks.toArray())[0]).not.toHaveProperty('highlights');
   });
 
+  it('una rutina con una playlist propia vuelve igual, y un bloque mal formado se rechaza', async () => {
+    await seed();
+    const [playlist] = await db.collections.toArray();
+    const [folder] = await listFolders();
+    const block = {
+      id: `playlist-${playlist!.id}`, kind: 'playlist' as const, whole: false, trackIds: ['b'], durationSec: 600,
+      origin: { folderId: folder!.id, folderName: 'Shows', playlist: { id: playlist!.id, name: 'Práctica' } },
+    };
+    await db.routines.update('r', { plan: { totalSec: 900, customTimes: true, blocks: [block] } });
+    const before = await read();
+    const [file] = (await createBackup()) as [File];
+    await clear();
+    await restoreBackup([file]);
+    expect(await read()).toEqual(before);
+    for (const damage of [{ whole: 'sí' }, { origin: { ...block.origin, playlist: null } }, { trackIds: null }]) {
+      const broken = await withManifest(file, (manifest) => Object.assign(manifest.routines[0].plan.blocks[0], damage));
+      await expect(restoreBackup([broken])).rejects.toThrow();
+    }
+  });
+
   it('acepta una copia de la versión anterior, con el 2.º Highlight', async () => {
     await seed();
     const [file] = (await createBackup()) as [File];

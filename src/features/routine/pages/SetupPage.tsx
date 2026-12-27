@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { formatTime } from '@/domain/format';
-import { DEFAULT_WARMUP_SEC, TOTAL_LIMITS, TOTAL_STEP_SEC, blockSeconds, setTotal, setWarmup } from '@/domain/routine';
+import { DEFAULT_WARMUP_SEC, TOTAL_LIMITS, TOTAL_STEP_SEC, blockSeconds, isTimed, setTotal, setWarmup, type RoutineBlock } from '@/domain/routine';
 import { Button, IconButton } from '@/ui/Button';
 import { MinusIcon, PlusIcon } from '@/ui/icons';
 import { PageHeader, SectionTitle } from '@/ui/Page';
 import { DanceGrid } from '../components/DanceGrid';
 import { DanceTimes } from '../components/DanceTimes';
 import { FinalsSection } from '../components/FinalsSection';
+import { PlaylistPicker } from '../components/PlaylistPicker';
 import { ProblemList } from '../components/ProblemList';
 import { SpareTime } from '../components/SpareTime';
 import { WarmupFields } from '../components/WarmupFields';
@@ -26,6 +27,7 @@ export function SetupPage() {
         <div className="space-y-8">
           <TotalField routine={routine} />
           <DanceGrid routine={routine} />
+          <PlaylistPicker routine={routine} />
           <DanceTimes routine={routine} />
         </div>
         <div className="space-y-8">
@@ -86,14 +88,14 @@ function Balance({ routine }: { routine: EditedRoutine }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { plan, tracks, problems } = routine;
-  const sum = (kind: 'dance' | 'final' | 'warmup') =>
-    plan.blocks.filter((block) => block.kind === kind).reduce((total, block) => total + blockSeconds(block, tracks), 0);
-  const dances = plan.blocks.filter((block) => block.kind === 'dance');
+  const sum = (blocks: readonly RoutineBlock[]) => blocks.reduce((total, block) => total + blockSeconds(block, tracks), 0);
+  const ofKind = (kind: RoutineBlock['kind']) => plan.blocks.filter((block) => block.kind === kind);
+  const dances = plan.blocks.filter(isTimed);
   const even = dances.length > 0 && !plan.customTimes;
   const rows = [
-    { key: 'warmup', label: t('routine.warmup'), seconds: sum('warmup') },
-    { key: 'finals', label: t('routine.finals'), seconds: sum('final') },
-    { key: 'dances', label: t(even ? 'routine.perDance' : 'routine.dances'), seconds: even ? dances.at(-1)!.durationSec : sum('dance') },
+    { key: 'warmup', label: t('routine.warmup'), seconds: sum(ofKind('warmup')) },
+    { key: 'finals', label: t('routine.finals'), seconds: sum(ofKind('final')) },
+    { key: 'dances', label: t(even ? 'routine.perDance' : 'routine.dances'), seconds: even ? dances.at(-1)!.durationSec : sum(dances) },
   ].filter(({ seconds }) => seconds > 0);
   // Lo demás se puede resolver también en el resumen.
   const blocked = problems.some(({ kind }) => kind === 'empty' || kind === 'overTime');

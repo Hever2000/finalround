@@ -1,28 +1,30 @@
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatTime } from '@/domain/format';
-import { danceLimits, setDanceDuration, type DanceBlock, type RoutinePlan } from '@/domain/routine';
+import { danceLimits, isTimed, setBlockDuration, type RoutinePlan, type TimedBlock } from '@/domain/routine';
 import type { Track } from '@/domain/track';
-import { DanceLogo } from '@/ui/DanceLogo';
 import { DurationField } from '@/ui/DurationField';
 import { SectionTitle } from '@/ui/Page';
 import { Range } from '@/ui/Range';
 import { updateRoutine } from '../draftStore';
+import { useBlockName } from '../useBlockName';
 import type { EditedRoutine } from '../useEditedRoutine';
+import { BlockArt } from './BlockArt';
 import { ShareEqually } from './SpareTime';
 
 const STEP_SEC = 60;
 
 interface DanceTimeProps {
-  block: DanceBlock;
+  block: TimedBlock;
   plan: RoutinePlan;
   tracks: readonly Track[];
 }
 
-/** El tiempo de un ritmo: deslizando, de a un minuto o escrito. Los demás compensan. */
-export function DanceTime({ block: { danceId, durationSec }, plan, tracks }: DanceTimeProps) {
+/** El tiempo de un ritmo o de una playlist: deslizando, de a un minuto o escrito. Los demás compensan. */
+export function DanceTime({ block, plan, tracks }: DanceTimeProps) {
   const { t } = useTranslation();
-  const dance = t(`dances.${danceId}`);
+  const { id, durationSec } = block;
+  const dance = useBlockName(plan.blocks)(block);
   const limits = danceLimits(plan, tracks);
   /**
    * Un arrastre se calcula siempre desde donde empezó: ir hasta el tope y volver
@@ -32,7 +34,7 @@ export function DanceTime({ block: { danceId, durationSec }, plan, tracks }: Dan
   const slide = (seconds: number) =>
     updateRoutine((current) => {
       const origin = drag.current?.last === current ? drag.current.origin : current;
-      const last = setDanceDuration(origin, danceId, seconds, tracks);
+      const last = setBlockDuration(origin, id, seconds, tracks);
       drag.current = { origin, last };
       return last;
     });
@@ -44,10 +46,10 @@ export function DanceTime({ block: { danceId, durationSec }, plan, tracks }: Dan
         limits={limits}
         step={STEP_SEC}
         unitSec={60}
-        onChange={(seconds) => updateRoutine((current) => setDanceDuration(current, danceId, seconds, tracks))}
+        onChange={(seconds) => updateRoutine((current) => setBlockDuration(current, id, seconds, tracks))}
       />
       <div className="flex items-center gap-3">
-        <DanceLogo danceId={danceId} className="size-9" />
+        <BlockArt block={block} className="size-9" />
         {/* Deslizar en vertical sigue moviendo la página. */}
         <Range
           label={t('routine.danceSlider', { dance })}
@@ -68,11 +70,11 @@ export function DanceTime({ block: { danceId, durationSec }, plan, tracks }: Dan
   );
 }
 
-/** Todos los ritmos elegidos, para ver cómo cede cada uno. */
+/** Todos los ritmos y playlists elegidos, para ver cómo cede cada uno. */
 export function DanceTimes({ routine }: { routine: EditedRoutine }) {
   const { t } = useTranslation();
   const { plan, tracks } = routine;
-  const dances = plan.blocks.filter((block) => block.kind === 'dance');
+  const dances = plan.blocks.filter(isTimed);
   const total = formatTime(dances.reduce((sum, { durationSec }) => sum + durationSec, 0));
   if (dances.length === 0) return null;
   return (
