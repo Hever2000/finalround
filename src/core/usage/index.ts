@@ -1,1 +1,1 @@
-export { closeUsageNotice, setUsageEnabled, startUsage, usageNoticeShown, usageStore } from './usage';
+export { setUsageEnabled, startUsage, usageStore } from './usage';

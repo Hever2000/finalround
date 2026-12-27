@@ -15,8 +15,6 @@ const KEY = 'finalround.usage';
 const TIMEOUT_MS = 10_000;
 
 interface UsageState {
-  /** El aviso ya se mostró. Antes de eso no se envía nada. */
-  noticed: boolean;
   enabled: boolean;
   /** Número al azar de esta instalación. No existe si está apagado. */
   id?: string;
@@ -25,21 +23,20 @@ interface UsageState {
 }
 
 /** `available`: se puede contar en esta dirección y con este navegador. */
-export const usageStore = createStore<{ available: boolean; enabled: boolean; noticePending: boolean }>(() => ({
+export const usageStore = createStore<{ available: boolean; enabled: boolean }>(() => ({
   available: false,
   enabled: true,
-  noticePending: false,
 }));
 
 /** Se lee en cada operación: otra pestaña puede haberlo cambiado. */
 function read(): UsageState {
   try {
     const state = JSON.parse(localStorage.getItem(KEY) ?? 'null') as UsageState | null;
-    if (typeof state?.noticed === 'boolean' && typeof state.enabled === 'boolean') return state;
+    if (typeof state?.enabled === 'boolean') return state;
   } catch {
     // Dañado o sin acceso: como si fuera nuevo.
   }
-  return { noticed: false, enabled: true };
+  return { enabled: true };
 }
 
 function write(state: UsageState): boolean {
@@ -56,7 +53,7 @@ let sending: string | null = null;
 
 async function report(): Promise<void> {
   const state = read();
-  if (!usageStore.getState().available || !state.noticed || !state.enabled) return;
+  if (!usageStore.getState().available || !state.enabled) return;
   const { id = createId(), sent } = state;
   const day = new Date().toISOString().slice(0, 10);
   const installed = isStandalone();
@@ -95,7 +92,7 @@ async function post(body: object): Promise<boolean> {
 export function startUsage(): void {
   const state = read();
   if (location.hostname !== HOSTNAME || !write(state)) return;
-  usageStore.setState({ available: true, enabled: state.enabled, noticePending: !state.noticed });
+  usageStore.setState({ available: true, enabled: state.enabled });
   void report();
   // La app instalada puede quedar abierta varios días.
   document.addEventListener('visibilitychange', () => {
@@ -103,21 +100,10 @@ export function startUsage(): void {
   });
 }
 
-/** Queda a la vista hasta `closeUsageNotice`, pero ya no vuelve a aparecer. */
-export function usageNoticeShown(): void {
-  if (!usageStore.getState().available) return;
-  write({ ...read(), noticed: true });
-  void report();
-}
-
-export function closeUsageNotice(): void {
-  usageStore.setState({ noticePending: false });
-}
-
 /** Al apagarlo se borra el número. Al encenderlo se crea otro. */
 export function setUsageEnabled(enabled: boolean): void {
   if (!usageStore.getState().available) return;
-  write({ noticed: true, enabled });
-  usageStore.setState({ enabled, noticePending: false });
+  write({ enabled });
+  usageStore.setState({ enabled });
   void report();
 }

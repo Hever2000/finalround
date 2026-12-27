@@ -705,8 +705,6 @@ export const es = {
     },
   },
   usage: {
-    notice: 'FinalRound cuenta cuántas instalaciones se usan, con un número al azar. Nunca envía tu música, tu nombre ni tus entrenamientos. Podés apagarlo en Ajustes.',
-    close: 'Entendido',
     title: 'Uso anónimo',
     toggle: 'Contar esta instalación',
     body: 'Una vez por día envía un número al azar, el tipo de dispositivo, la versión y si está instalada. Si lo apagás, se borra el número de este dispositivo.',

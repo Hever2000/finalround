@@ -9,7 +9,6 @@ import { HeaderLeading } from '@/ui/headerLeading';
 import { Toaster } from '@/ui/toast';
 import { BottomNav, SideNav } from './Nav';
 import { UpdateBanner } from './UpdateBanner';
-import { UsageNotice } from './UsageNotice';
 import { useNavigationMotion } from './useNavigationMotion';
 
 export function AppShell() {
@@ -41,7 +40,6 @@ export function AppShell() {
         </main>
       </div>
       <div className="fixed inset-x-0 bottom-0 z-30">
-        <UsageNotice />
         <UpdateBanner />
         <PlayerNotice />
         <div className="mini-bar">

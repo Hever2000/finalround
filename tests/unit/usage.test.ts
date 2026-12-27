@@ -28,9 +28,8 @@ const blocked = () => {
   throw new DOMException('bloqueado', 'SecurityError');
 };
 
-async function openAndAccept() {
+async function openAndSend() {
   await open();
-  usage.usageNoticeShown();
   await flush();
 }
 
@@ -57,7 +56,7 @@ afterEach(() => {
 
 test('en otra dirección no hace nada', async () => {
   at('localhost');
-  await openAndAccept();
+  await openAndSend();
   comeBack();
   usage.setUsageEnabled(true);
   await flush();
@@ -66,31 +65,27 @@ test('en otra dirección no hace nada', async () => {
   expect(stored.size).toBe(0);
 });
 
-test('no envía nada hasta mostrar el aviso', async () => {
-  await open();
-  comeBack();
-  await flush();
-  expect(usage.usageStore.getState()).toEqual({ available: true, enabled: true, noticePending: true });
-  expect(sent()).toEqual([]);
-  usage.usageNoticeShown();
-  await flush();
+test('al abrirla envía un registro anónimo', async () => {
+  await openAndSend();
+  expect(usage.usageStore.getState()).toEqual({ available: true, enabled: true });
   expect(fetchMock.mock.calls[0]![0]).toBe('/api/usage');
   expect(sent()).toEqual([
     { id: expect.stringMatching(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/), installed: false, platform: 'ios', version: __APP_VERSION__ },
   ]);
 });
 
-test('el aviso sigue a la vista hasta cerrarlo, y no vuelve a aparecer', async () => {
-  await openAndAccept();
-  expect(usage.usageStore.getState().noticePending).toBe(true);
-  usage.closeUsageNotice();
-  expect(usage.usageStore.getState().noticePending).toBe(false);
-  await open();
-  expect(usage.usageStore.getState().noticePending).toBe(false);
+test('conserva el número y lo elegido en la 0.8.0', async () => {
+  stored.set(KEY, JSON.stringify({ noticed: true, enabled: true, id: 'viejo' }));
+  await openAndSend();
+  expect(sent()[0].id).toBe('viejo');
+  stored.set(KEY, JSON.stringify({ noticed: true, enabled: false }));
+  await openAndSend();
+  expect(usage.usageStore.getState().enabled).toBe(false);
+  expect(sent()).toHaveLength(1);
 });
 
 test('envía una vez por día, también si queda abierta', async () => {
-  await openAndAccept();
+  await openAndSend();
   comeBack();
   await flush();
   expect(sent()).toHaveLength(1);
@@ -102,7 +97,7 @@ test('envía una vez por día, también si queda abierta', async () => {
 });
 
 test('al abrir otro día envía con el mismo número', async () => {
-  await openAndAccept();
+  await openAndSend();
   vi.setSystemTime('2027-01-12T10:00:00Z');
   await open();
   await flush();
@@ -111,7 +106,7 @@ test('al abrir otro día envía con el mismo número', async () => {
 });
 
 test('al ocultarse no envía', async () => {
-  await openAndAccept();
+  await openAndSend();
   vi.setSystemTime('2027-01-11T00:01:00Z');
   page.visibilityState = 'hidden';
   comeBack();
@@ -120,7 +115,7 @@ test('al ocultarse no envía', async () => {
 });
 
 test('envía otra vez si ese día pasa a instalada, y no al revés', async () => {
-  await openAndAccept();
+  await openAndSend();
   standalone = true;
   comeBack();
   await flush();
@@ -136,7 +131,7 @@ test.each([
   ['200 inesperado', () => Promise.resolve(new Response('<html>'))],
 ])('si falla (%s), prueba al volver', async (_, failure) => {
   fetchMock.mockImplementationOnce(failure);
-  await openAndAccept();
+  await openAndSend();
   comeBack();
   await flush();
   comeBack();
@@ -150,7 +145,7 @@ test('un envío colgado se corta y no frena los siguientes', async () => {
   fetchMock.mockImplementationOnce(
     (_, init) => new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('cortado')))),
   );
-  await openAndAccept();
+  await openAndSend();
   limit.abort();
   await flush();
   comeBack();
@@ -160,7 +155,6 @@ test('un envío colgado se corta y no frena los siguientes', async () => {
 
 test('volver dos veces con un envío en curso no lo repite', async () => {
   await open();
-  usage.usageNoticeShown();
   comeBack();
   comeBack();
   await flush();
@@ -168,10 +162,10 @@ test('volver dos veces con un envío en curso no lo repite', async () => {
 });
 
 test('apagarlo borra el número y encenderlo crea otro', async () => {
-  await openAndAccept();
+  await openAndSend();
   usage.setUsageEnabled(false);
-  expect(saved()).toEqual({ noticed: true, enabled: false });
-  expect(usage.usageStore.getState()).toEqual({ available: true, enabled: false, noticePending: false });
+  expect(saved()).toEqual({ enabled: false });
+  expect(usage.usageStore.getState()).toEqual({ available: true, enabled: false });
   vi.setSystemTime('2027-01-11T12:00:00Z');
   comeBack();
   await open();
@@ -188,18 +182,16 @@ test('apagarlo con un envío en curso no recupera el número viejo', async () =>
   let finish!: (response: Response) => void;
   fetchMock.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
   await open();
-  usage.usageNoticeShown();
   usage.setUsageEnabled(false);
   finish(new Response(null, { status: 204 }));
   await flush();
-  expect(saved()).toEqual({ noticed: true, enabled: false });
+  expect(saved()).toEqual({ enabled: false });
 });
 
 test('encenderlo mientras termina el envío anterior cuenta el número nuevo', async () => {
   let finish!: (response: Response) => void;
   fetchMock.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
   await open();
-  usage.usageNoticeShown();
   usage.setUsageEnabled(false);
   usage.setUsageEnabled(true);
   finish(new Response(null, { status: 204 }));
@@ -211,15 +203,15 @@ test('encenderlo mientras termina el envío anterior cuenta el número nuevo', a
   expect(sent()).toHaveLength(2);
 });
 
-test('sin localStorage no cuenta ni avisa', async () => {
+test('sin localStorage no cuenta', async () => {
   vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked });
-  await openAndAccept();
-  expect(usage.usageStore.getState()).toMatchObject({ available: false, noticePending: false });
+  await openAndSend();
+  expect(usage.usageStore.getState()).toMatchObject({ available: false });
   expect(sent()).toEqual([]);
 });
 
-test.each(['{', 'null', '"hola"', '{"noticed":1}'])('un estado dañado se trata como nuevo: %s', async (damaged) => {
+test.each(['{', 'null', '"hola"', '{"enabled":1}'])('un estado dañado se trata como nuevo: %s', async (damaged) => {
   stored.set(KEY, damaged);
   await open();
-  expect(usage.usageStore.getState()).toEqual({ available: true, enabled: true, noticePending: true });
+  expect(usage.usageStore.getState()).toEqual({ available: true, enabled: true });
 });

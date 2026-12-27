@@ -8,7 +8,6 @@ import { expect, test } from '@playwright/test';
  */
 const SITE = 'https://finalround.pages.dev';
 const dist = (path: string) => fileURLToPath(new URL(`../dist${path}`, import.meta.url));
-const NOTICE = 'con un número al azar';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -29,15 +28,10 @@ test.beforeEach(async ({ context }) => {
   });
 });
 
-test('avisa una vez, cuenta, y se apaga en Ajustes', async ({ page }) => {
+test('cuenta sin avisar, y se apaga en Ajustes', async ({ page }) => {
   await page.goto(`${SITE}/`);
-  await expect(page.getByText(NOTICE)).toBeVisible();
   await expect.poll(() => sent.length).toBe(1);
-  await page.getByRole('button', { name: 'Entendido' }).click();
-  await expect(page.getByText(NOTICE)).toBeHidden();
-  await page.reload();
-  await expect(page.getByRole('main')).toBeVisible();
-  await expect(page.getByText(NOTICE)).toBeHidden();
+  await expect(page.getByText(/anónim|al azar/)).toHaveCount(0);
 
   await page.goto(`${SITE}/settings`);
   const toggle = page.getByRole('checkbox', { name: 'Contar esta instalación' });
@@ -48,9 +42,8 @@ test('avisa una vez, cuenta, y se apaga en Ajustes', async ({ page }) => {
   expect(sent).toHaveLength(1);
 });
 
-test('en otra dirección no hay aviso ni interruptor', async ({ page }) => {
+test('en otra dirección no hay interruptor', async ({ page }) => {
   await page.goto('/settings');
   await expect(page.getByRole('heading', { name: 'Acerca de FinalRound' })).toBeVisible();
   await expect(page.getByText('Uso anónimo')).toHaveCount(0);
-  await expect(page.getByText(NOTICE)).toHaveCount(0);
 });
