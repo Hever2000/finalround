@@ -1,7 +1,7 @@
 import { Navigate, createBrowserRouter } from 'react-router';
 import { loadBpmPage } from '@/features/bpm';
 import { HomePage } from '@/features/home';
-import { AllTracksPage, CollectionPage, DancePage, FavoritesPage, LibraryPage, UnclassifiedPage } from '@/features/library';
+import { AllTracksPage, CollectionPage, DancePage, FavoritesPage, FolderPage, LibraryPage, UnclassifiedPage } from '@/features/library';
 import { PlayerPage } from '@/features/player';
 import { routineRoutes } from '@/features/routine';
 import { SettingsPage } from '@/features/settings';
@@ -24,6 +24,7 @@ export const router = createBrowserRouter([
       { path: '/library/favorites', element: <FavoritesPage /> },
       { path: '/library/unclassified', element: <UnclassifiedPage /> },
       { path: '/library/dance/:danceId', element: <DancePage /> },
+      { path: '/library/folder/:folderId', element: <FolderPage /> },
       { path: '/library/collection/:collectionId', element: <CollectionPage /> },
       { path: '/player', element: <PlayerPage /> },
       ...routineRoutes,

@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router';
-import { addToCollection, deleteCollection, renameCollection, reorderCollection } from '@/core/db';
+import { Link, useNavigate, useParams } from 'react-router';
+import { addToCollection, deleteCollection, reorderCollection } from '@/core/db';
 import type { Collection } from '@/domain/collection';
+import type { Folder } from '@/domain/folder';
 import { tracksOfCollection } from '@/domain/library';
+import { PlaylistArtwork } from '@/features/artwork';
+import { useBackTo } from '@/ui/backTo';
 import { IconButton } from '@/ui/Button';
-import { EditIcon, ImportIcon, MoreIcon, PlusIcon, TrashIcon } from '@/ui/icons';
-import { NameSheet } from '@/ui/NameSheet';
+import { EditIcon, FolderIcon, ImportIcon, MoreIcon, PlusIcon, TrashIcon } from '@/ui/icons';
 import { EmptyState, PageHeader } from '@/ui/Page';
 import { ConfirmSheet, Sheet, SheetAction } from '@/ui/Sheet';
 import { showToast } from '@/ui/toast';
@@ -14,6 +16,9 @@ import { PlayButtons } from '../components/PlayButtons';
 import { SelectableTrackList } from '../components/SelectableTrackList';
 import { openImport } from '../importStore';
 import { AddTracksSheet } from '../sheets/AddTracksSheet';
+import { EditPlaylistSheet } from '../sheets/EditPlaylistSheet';
+import { MovePlaylistSheet } from '../sheets/MovePlaylistSheet';
+import { useFolderName } from '../useFolderName';
 import { useLibrary } from '../useLibrary';
 
 export function CollectionPage() {
@@ -21,12 +26,16 @@ export function CollectionPage() {
   const { collectionId } = useParams();
   const [adding, setAdding] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
+  const nameOf = useFolderName();
   const library = useLibrary();
+  const cameFrom = useBackTo('');
   if (!library) return null;
   const collection = library.collections.find(({ id }) => id === collectionId);
-  if (!collection) return <PageHeader title={t('library.notFound')} backTo="/library" />;
+  const folder = library.folders.find(({ id }) => id === collection?.folderId);
+  if (!collection || !folder) return <PageHeader title={t('library.notFound')} backTo="/library" />;
 
   const tracks = tracksOfCollection(library.tracks, collection);
+  const folderPath = `/library/folder/${folder.id}`;
   const move = (from: number, to: number) => {
     reorderCollection(collection.id, from, to).catch(() => showToast(t('track.saveFailed')));
   };
@@ -35,8 +44,18 @@ export function CollectionPage() {
     <>
       <PageHeader
         title={collection.name}
-        backTo="/library"
-        meta={t('common.songs', { count: tracks.length })}
+        backTo={cameFrom || folderPath}
+        meta={
+          <div className="mt-2 flex items-center gap-3">
+            <PlaylistArtwork playlistId={collection.id} className="size-16" />
+            <div className="min-w-0">
+              <Link to={folderPath} viewTransition className="block truncate py-1 font-semibold text-folder hover:underline">
+                {nameOf(folder)}
+              </Link>
+              <p>{t('common.songs', { count: tracks.length })}</p>
+            </div>
+          </div>
+        }
         actions={
           <>
             <PlayButtons tracks={tracks} />
@@ -63,32 +82,29 @@ export function CollectionPage() {
           onClose={() => setAdding(false)}
         />
       )}
-      {showOptions && <CollectionOptions collection={collection} onClose={() => setShowOptions(false)} />}
+      {showOptions && <CollectionOptions collection={collection} folders={library.folders} onClose={() => setShowOptions(false)} />}
     </>
   );
 }
 
-function CollectionOptions({ collection, onClose }: { collection: Collection; onClose: () => void }) {
+interface CollectionOptionsProps {
+  collection: Collection;
+  folders: readonly Folder[];
+  onClose: () => void;
+}
+
+function CollectionOptions({ collection, folders, onClose }: CollectionOptionsProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [view, setView] = useState<'menu' | 'rename' | 'delete'>('menu');
+  const [view, setView] = useState<'menu' | 'edit' | 'move' | 'delete'>('menu');
 
-  if (view === 'rename') {
-    return (
-      <NameSheet
-        title={t('collection.rename')}
-        submitLabel={t('common.save')}
-        initialName={collection.name}
-        onSubmit={(name) => renameCollection(collection.id, name)}
-        onClose={onClose}
-      />
-    );
-  }
+  if (view === 'edit') return <EditPlaylistSheet playlist={collection} onClose={onClose} />;
+  if (view === 'move') return <MovePlaylistSheet playlist={collection} folders={folders} onClose={onClose} />;
   if (view === 'delete') {
     const remove = async () => {
       try {
         await deleteCollection(collection.id);
-        await navigate('/library', { replace: true });
+        await navigate(`/library/folder/${collection.folderId}`, { replace: true });
       } catch {
         showToast(t('track.saveFailed'));
         onClose();
@@ -115,11 +131,14 @@ function CollectionOptions({ collection, onClose }: { collection: Collection; on
       >
         {t('library.importSongs')}
       </SheetAction>
-      <SheetAction icon={<EditIcon />} onClick={() => setView('rename')}>
-        {t('collection.rename')}
+      <SheetAction icon={<EditIcon />} onClick={() => setView('edit')}>
+        {t('playlist.edit')}
+      </SheetAction>
+      <SheetAction icon={<FolderIcon />} onClick={() => setView('move')}>
+        {t('playlist.move')}
       </SheetAction>
       <SheetAction danger icon={<TrashIcon />} onClick={() => setView('delete')}>
-        {t(collection.kind === 'folder' ? 'collection.deleteFolder' : 'collection.deletePlaylist')}
+        {t('playlist.delete')}
       </SheetAction>
     </Sheet>
   );

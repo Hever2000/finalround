@@ -9,7 +9,7 @@ import { resolveLanguage } from '@/domain/settings';
 import { makeTrack } from '../helpers/tracks';
 
 const collection = (trackIds: string[]): Collection => ({
-  id: 'c', kind: 'folder', name: 'C', trackIds, createdAt: 0, updatedAt: 0,
+  id: 'c', folderId: 'f', name: 'C', trackIds, order: 0, createdAt: 0, updatedAt: 0,
 });
 
 describe('bailes', () => {

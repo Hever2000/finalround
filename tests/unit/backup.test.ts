@@ -5,19 +5,24 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBackup, onBackupRestored, partBytes, restoreBackup, saveBackup } from '@/core/backup';
 import { createZip, readZip } from '@/core/backup/zip';
-import { addTrack, createCollection, db, getAudioBlob, loadProfile, loadSettings, saveProfile, saveSettings } from '@/core/db';
+import {
+  addTrack, createCollectionInNewFolder, createFolder, db, deleteFolder, editCollection, getAudioBlob, listFolders, listPlaylistCovers, loadProfile,
+  loadSettings, moveCollection, saveProfile, saveSettings,
+} from '@/core/db';
 import { SCHEMA_VERSION } from '@/domain/backup';
 import { createSetup } from '@/domain/simulation';
 import type { Workout } from '@/domain/workout';
 import { makeTrack, withMarks } from '../helpers/tracks';
 
 const clear = () => Promise.all(db.tables.map((table) => table.clear()));
-const read = () => Promise.all([db.tracks, db.collections, db.simulations, db.routines, db.workouts].map((table) => table.toArray()));
+const read = () => Promise.all([db.tracks, db.folders, db.collections, db.simulations, db.routines, db.workouts].map((table) => table.toArray()));
+const lists = () => Promise.all([db.folders.toArray(), db.collections.toArray()]);
 const bytes = async (blob: Blob | null) => new Uint8Array(await blob!.arrayBuffer());
 const audio = (text: string) => new Blob([text], { type: 'audio/mpeg' });
 
 const workout: Workout = {
   id: 'w', startedAt: 5, day: '2026-12-20', source: 'library', totalSec: 60, dances: { samba: 60 },
+  folders: { f: { name: 'Shows', seconds: 60, playlists: { p: { name: 'Práctica', seconds: 60 } }, dances: { samba: 60 } } },
   songs: { a: { title: 'Samba', plays: 2 } }, finals: 0, routineName: null, completed: false,
 };
 
@@ -28,7 +33,9 @@ async function seed() {
     null,
   );
   await addTrack(makeTrack({ id: 'b', title: 'Rumba', mime: 'audio/mpeg', fingerprint: 'fb' }), audio('audio de b'), null);
-  await createCollection('playlist', 'Práctica', ['b', 'a']);
+  const playlist = await createCollectionInNewFolder('Shows', 'Práctica', ['b', 'a']);
+  await editCollection(playlist, { name: 'Práctica', image: new Blob(['portada'], { type: 'image/jpeg' }) });
+  await db.settings.put({ key: 'homeLayout', value: [`playlist:${playlist}`, 'dance:samba'] });
   const setup = createSetup('latin');
   setup.slots[1]!.trackId = 'a';
   setup.restSound = { kind: 'track', trackId: 'b' };
@@ -51,6 +58,17 @@ async function withManifest(file: Blob, edit: (manifest: Editable) => void): Pro
   const manifest = JSON.parse(await entries.get('finalround.json')!.blob.text());
   edit(manifest);
   return createZip([...entries].map(([name, { blob }]) => ({ name, blob: name === 'finalround.json' ? new Blob([JSON.stringify(manifest)]) : blob })));
+}
+
+/** Lo que escribía la 0.6.0 y las anteriores: listas sueltas, sin carpetas ni portadas. */
+function asLegacy(manifest: Editable, version: number) {
+  manifest.schemaVersion = version;
+  for (const key of ['folders', 'homeLayout', 'playlistCovers']) delete manifest[key];
+  for (const row of manifest.workouts) delete row.folders;
+  manifest.collections = [
+    { id: 'p', kind: 'playlist', name: 'Ronda', trackIds: ['a'], createdAt: 2, updatedAt: 3 },
+    { id: 'c', kind: 'folder', name: 'Coreo', trackIds: ['b', 'a'], createdAt: 1, updatedAt: 1 },
+  ];
 }
 
 /** Con 12 bytes entra una canción por parte. */
@@ -131,12 +149,72 @@ describe('copia de seguridad', () => {
     await seed();
     const [file] = (await createBackup()) as [File];
     const old = await withManifest(file, (manifest) => {
-      manifest.schemaVersion = 6;
+      asLegacy(manifest, 6);
       delete manifest.simulations[0].setup.highlight;
     });
     await clear();
     expect(await restoreBackup([old])).toMatchObject({ added: 2 });
     expect((await db.simulations.get('s'))?.setup).toMatchObject({ highlight: 2, restSound: { kind: 'track' } });
+  });
+
+  it.each([6, 7])('las listas sueltas de una copia de la versión %i entran en carpetas, y repetirla no las duplica', async (version) => {
+    await seed();
+    const old = await withManifest((await createBackup())[0]!, (manifest) => asLegacy(manifest, version));
+    await clear();
+    await restoreBackup([old]);
+    const expected = [
+      [
+        { id: 'folder:c', name: 'Coreo', order: 0, createdAt: 1, updatedAt: 1 },
+        { id: 'folder:migrated', name: '', order: 1, createdAt: 2, updatedAt: 3 },
+      ],
+      [
+        { id: 'c', folderId: 'folder:c', name: 'Coreo', trackIds: ['b', 'a'], order: 0, createdAt: 1, updatedAt: 1 },
+        { id: 'p', folderId: 'folder:migrated', name: 'Ronda', trackIds: ['a'], order: 0, createdAt: 2, updatedAt: 3 },
+      ],
+    ];
+    expect(await lists()).toEqual(expected);
+    expect(await db.workouts.get('w')).toEqual({ ...workout, folders: {} });
+    await restoreBackup([old]);
+    expect(await lists()).toEqual(expected);
+  });
+
+  it('una playlist que se movió queda donde está, y no vuelve vacía la carpeta que se borró', async () => {
+    await seed();
+    const [file] = (await createBackup()) as [File];
+    const { id } = (await db.collections.toArray())[0]!;
+    const folder = await createFolder('Otra');
+    await moveCollection(id, folder);
+    await deleteFolder((await listFolders())[0]!.id);
+    await restoreBackup([file]);
+    expect(await listFolders()).toMatchObject([{ name: 'Otra' }]);
+    expect(await db.collections.get(id)).toMatchObject({ folderId: folder });
+  });
+
+  it('lo que se suma va después de las carpetas que ya hay', async () => {
+    await seed();
+    const [file] = (await createBackup()) as [File];
+    await clear();
+    await createFolder('Tango');
+    await restoreBackup([file]);
+    expect((await listFolders()).map(({ name }) => name)).toEqual(['Tango', 'Shows']);
+  });
+
+  it('devuelve las portadas elegidas y el orden de Inicio, sin pisar los de ahora', async () => {
+    await seed();
+    const [file] = (await createBackup()) as [File];
+    const { id } = (await db.collections.toArray())[0]!;
+    await clear();
+    await restoreBackup([file]);
+    const [cover] = await listPlaylistCovers();
+    expect(cover).toMatchObject({ playlistId: id });
+    expect([await cover!.image.text(), cover!.image.type]).toEqual(['portada', 'image/jpeg']);
+    expect((await db.settings.get('homeLayout'))?.value).toEqual([`playlist:${id}`, 'dance:samba']);
+
+    await editCollection(id, { name: 'Práctica', image: new Blob(['otra'], { type: 'image/jpeg' }) });
+    await db.settings.put({ key: 'homeLayout', value: ['dance:jive'] });
+    await restoreBackup([file]);
+    expect(await (await listPlaylistCovers())[0]!.image.text()).toBe('otra');
+    expect((await db.settings.get('homeLayout'))?.value).toEqual(['dance:jive']);
   });
 
   it('después de perder todo, devuelve la música y la configuración', async () => {
@@ -212,7 +290,7 @@ describe('copia de seguridad', () => {
     await seed();
     const [file] = (await createBackup()) as [File];
     expect(await restoreBackup([file])).toEqual({ added: 0, existing: 2, damaged: 0, missing: 0 });
-    for (const [table, count] of [[db.tracks, 2], [db.collections, 1], [db.simulations, 1], [db.routines, 1], [db.workouts, 1]] as const) {
+    for (const [table, count] of [[db.tracks, 2], [db.folders, 1], [db.collections, 1], [db.playlistCovers, 1], [db.simulations, 1], [db.routines, 1], [db.workouts, 1]] as const) {
       expect(await table.count(), table.name).toBe(count);
     }
   });
@@ -272,6 +350,13 @@ describe('copia de seguridad', () => {
       await withManifest(file, (manifest) => (manifest.routines[0].plan.blocks = 1)),
       await withManifest(file, (manifest) => delete manifest.workouts[0].songs),
       await withManifest(file, (manifest) => (manifest.settings.theme = 'rosa')),
+      await withManifest(file, (manifest) => delete manifest.collections[0].folderId),
+      await withManifest(file, (manifest) => (manifest.folders = [])),
+      await withManifest(file, (manifest) => (manifest.folders[0].order = 'primera')),
+      await withManifest(file, (manifest) => (manifest.homeLayout = ['dance:tarantela'])),
+      await withManifest(file, (manifest) => delete manifest.workouts[0].folders),
+      await withManifest(file, (manifest) => (manifest.workouts[0].folders.f.dances = { tarantela: 1 })),
+      await withManifest(file, (manifest) => (manifest.playlistCovers[0].mime = 'text/html')),
     ];
     for (const [index, blob] of bad.entries()) {
       await expect(restoreBackup([blob]), String(index)).rejects.toMatchObject({ reason: 'invalid' });

@@ -28,6 +28,21 @@ export async function closeSummary(page: Page) {
   await page.getByRole('button', { name: 'Listo' }).click();
 }
 
+/** En Música. */
+export async function newFolder(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Nueva carpeta' }).click();
+  await page.getByLabel('Nombre', { exact: true }).fill(name);
+  await page.getByRole('button', { name: 'Crear' }).click();
+  await expect(page.getByRole('region', { name, exact: true })).toBeVisible();
+}
+
+export async function newPlaylist(page: Page, folder: string, name: string) {
+  await page.getByRole('button', { name: `Nueva playlist en ${folder}`, exact: true }).click();
+  await page.getByLabel('Nombre', { exact: true }).fill(name);
+  await page.getByRole('button', { name: 'Crear' }).click();
+  await expect(page.getByRole('region', { name: folder, exact: true }).getByRole('link', { name })).toBeVisible();
+}
+
 export const audioTime = (page: Page) => page.evaluate(() => document.querySelector('audio')!.currentTime);
 export const audioPaused = (page: Page) => page.evaluate(() => document.querySelector('audio')!.paused);
 

@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  addToCollection, addTrack, createCollection, db, deleteCollection, deleteTracks, getAudioBlob, getCovers, getTrack,
-  listTracksByDance, loadPlayerState, loadSettings, loadSimulationDrafts, onTracksDeleted, onTracksEdited, organizeByTitle, removeFromCollection, renameCollection,
-  reorderCollection, saveCover, savePlayerState, saveSettings, saveSimulationDrafts, setDanceOf, setTrackBpm, updateTrack,
+  addToCollection, addTrack, createCollection, createCollectionInNewFolder, createFolder, db, deleteCollection, deleteFolder, deleteTracks,
+  editCollection, getAudioBlob, getCovers, getTrack, listFolders, listPlaylistCovers, listTracksByDance, loadPlayerState, loadSettings, loadSimulationDrafts, onTracksDeleted, onTracksEdited, organizeByTitle, removeFromCollection, renameFolder,
+  moveCollection, moveCollectionToNewFolder, reorderCollection, reorderCollections, reorderFolders, saveCover, savePlayerState, saveSettings, saveSimulationDrafts, setDanceOf, setTrackBpm, updateTrack,
 } from '@/core/db';
+import { playlistsOf } from '@/domain/folder';
 import { EMPTY_QUEUE } from '@/domain/queue';
 import { createDrafts } from '@/domain/simulation';
 import { makeTrack } from '../helpers/tracks';
@@ -23,7 +24,7 @@ describe('temas', () => {
   });
 
   it('una carpeta propia no asigna baile: la selección por baile la excluye', async () => {
-    const folder = await createCollection('folder', 'Show');
+    const folder = await createCollectionInNewFolder('Show', 'Lista', []);
     await add('a', folder);
     await add('b', folder, 'samba');
     expect((await listTracksByDance('samba')).map(({ id }) => id)).toEqual(['b']);
@@ -32,7 +33,7 @@ describe('temas', () => {
   });
 
   it('eliminar borra audio y referencias, y avisa', async () => {
-    const list = await createCollection('playlist', 'Lista');
+    const list = await createCollectionInNewFolder('F', 'Lista', []);
     await add('a', list);
     await add('b', list);
     const listener = vi.fn();
@@ -78,7 +79,7 @@ it('cambia el baile de varios temas a la vez y avisa; guarda el BPM con su orige
 });
 
 it('organiza por título solo lo que está sin clasificar, e informa', async () => {
-  const folder = await createCollection('folder', 'F');
+  const folder = await createCollectionInNewFolder('F', 'Lista', []);
   const blob = new Blob(['x']);
   const addTitled = (id: string, title: string, danceId: 'rumba' | null = null, collectionId: string | null = null) =>
     addTrack(makeTrack({ id, title, danceId }), blob, collectionId);
@@ -99,21 +100,104 @@ it('organiza por título solo lo que está sin clasificar, e informa', async () 
 
 describe('colecciones', () => {
   it('agrega sin repetir, ordena, quita y cambia el nombre', async () => {
-    const id = await createCollection('folder', '  Final  ');
+    const id = await createCollectionInNewFolder('F', '  Final  ', []);
     await addToCollection(id, ['a', 'b']);
     await addToCollection(id, ['b', 'c']);
     await reorderCollection(id, 2, 0);
     await removeFromCollection(id, 'a');
-    await renameCollection(id, 'Semifinal');
+    await editCollection(id, { name: 'Semifinal' });
     expect(await db.collections.get(id)).toMatchObject({ name: 'Semifinal', trackIds: ['c', 'b'] });
   });
 
   it('eliminarla no elimina sus temas', async () => {
-    const id = await createCollection('folder', 'X');
+    const id = await createCollectionInNewFolder('F', 'X', []);
     await add('a', id);
     await deleteCollection(id);
     expect(await getTrack('a')).toBeDefined();
     expect(await getAudioBlob('a')).not.toBeNull();
+  });
+});
+
+const names = async () => (await listFolders()).map(({ name }) => name);
+const playlists = async (folderId: string) => playlistsOf(await db.collections.toArray(), folderId).map(({ name }) => name);
+
+describe('carpetas propias', () => {
+  const image = new Blob(['portada'], { type: 'image/jpeg' });
+
+  it('se crean al final, se renombran y se ordenan; una borrada en el medio no repite el lugar', async () => {
+    const tango = await createFolder(' Tango ');
+    const salsa = await createFolder('Salsa');
+    await createFolder('Bachata');
+    expect(await names()).toEqual(['Tango', 'Salsa', 'Bachata']);
+    await deleteFolder(salsa);
+    await createFolder('Hip-Hop');
+    await renameFolder(tango, 'Tango salón');
+    expect(await names()).toEqual(['Tango salón', 'Bachata', 'Hip-Hop']);
+    await reorderFolders(2, 0);
+    expect(await names()).toEqual(['Hip-Hop', 'Tango salón', 'Bachata']);
+  });
+
+  it('no hay playlists sin carpeta: ni al crearla ni al moverla', async () => {
+    await expect(createCollection('no existe', 'X')).rejects.toThrow();
+    const folder = await createFolder('Tango');
+    const id = await createCollection(folder, 'X');
+    await expect(moveCollection(id, 'no existe')).rejects.toThrow();
+    expect(await db.collections.toArray()).toMatchObject([{ id, folderId: folder }]);
+  });
+
+  it('si la playlist no se puede crear, tampoco queda su carpeta nueva', async () => {
+    vi.spyOn(db.collections, 'add').mockRejectedValueOnce(new Error('sin lugar'));
+    await expect(createCollectionInNewFolder('Tango', 'X', [])).rejects.toThrow();
+    vi.restoreAllMocks();
+    expect(await db.folders.count()).toBe(0);
+  });
+
+  it('las playlists se ordenan en su carpeta y, al moverlas, van al final de la otra', async () => {
+    const [a, b] = [await createFolder('A'), await createFolder('B')];
+    const first = await createCollection(a, 'uno');
+    await createCollection(a, 'dos');
+    await createCollection(b, 'tres');
+    await reorderCollections(a, 1, 0);
+    expect(await playlists(a)).toEqual(['dos', 'uno']);
+    expect(await playlists(b)).toEqual(['tres']);
+    await moveCollection(first, b);
+    expect([await playlists(a), await playlists(b)]).toEqual([['dos'], ['tres', 'uno']]);
+    await moveCollectionToNewFolder(first, 'C');
+    expect(await names()).toEqual(['A', 'B', 'C']);
+    expect((await db.collections.get(first))?.folderId).toBe((await listFolders())[2]!.id);
+  });
+
+  it('la portada se cambia, se conserva al cambiar solo el nombre y se quita', async () => {
+    const id = await createCollectionInNewFolder('F', 'P', []);
+    await editCollection(id, { name: 'P', image });
+    await editCollection(id, { name: 'Q' });
+    expect(await (await listPlaylistCovers())[0]!.image.text()).toBe('portada');
+    await editCollection(id, { name: 'Q', image: null });
+    expect(await listPlaylistCovers()).toEqual([]);
+    await editCollection('borrada', { name: 'Z', image });
+    expect(await listPlaylistCovers()).toEqual([]);
+  });
+
+  it('eliminar una carpeta borra sus playlists, portadas y lugar en Inicio, y ningún tema ni otra carpeta', async () => {
+    const id = await createCollectionInNewFolder('F', 'P', []);
+    const other = await createCollectionInNewFolder('G', 'Q', ['a']);
+    await add('a', id);
+    for (const playlist of [id, other]) await editCollection(playlist, { name: 'P', image });
+    await db.settings.put({ key: 'homeLayout', value: ['dance:samba', `playlist:${id}`, `playlist:${other}`] });
+    await deleteFolder((await listFolders())[0]!.id);
+    expect(await names()).toEqual(['G']);
+    expect((await db.collections.toArray()).map((row) => row.id)).toEqual([other]);
+    expect((await listPlaylistCovers()).map(({ playlistId }) => playlistId)).toEqual([other]);
+    expect((await db.settings.get('homeLayout'))?.value).toEqual(['dance:samba', `playlist:${other}`]);
+    expect(await getAudioBlob('a')).not.toBeNull();
+  });
+
+  it('si falla a mitad de camino, la carpeta queda entera', async () => {
+    const id = await createCollectionInNewFolder('F', 'P', ['a']);
+    vi.spyOn(db.folders, 'delete').mockRejectedValueOnce(new Error('fallo'));
+    await expect(deleteFolder((await listFolders())[0]!.id)).rejects.toThrow();
+    vi.restoreAllMocks();
+    expect(await db.collections.get(id)).toBeDefined();
   });
 });
 

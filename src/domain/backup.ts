@@ -1,6 +1,8 @@
-import type { Collection } from './collection';
+import type { Collection, LegacyCollection } from './collection';
 import { DANCES } from './dances';
+import { upgradeCollections, type Folder } from './folder';
 import { HIGHLIGHT_NUMBERS } from './highlights';
+import type { HomeLayout } from './home';
 import { withHighlights, type SavedRoutine } from './routine';
 import { LANGUAGES, type Settings } from './settings';
 import { withHighlight, type SavedSimulation } from './simulation';
@@ -11,21 +13,27 @@ import type { Workout } from './workout';
  * Versión de la base que describe la copia. Si la base cambia, hay que subirla y
  * convertir acá las copias anteriores, igual que hace `upgrade` en database.ts.
  */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 /** La 6 solo se distingue en que sus finales no dicen con qué Highlight termina el Paso Doble. */
 const OLDEST_VERSION = 6;
+
+/** Desde esta, las playlists están en carpetas. */
+const FOLDERS_VERSION = 8;
 
 const FORMAT = 'finalround-backup';
 
 /** Lo que se guarda de la biblioteca, sin los archivos. */
 export interface LibraryData {
   tracks: Track[];
+  folders: Folder[];
   collections: Collection[];
   simulations: SavedSimulation[];
   routines: SavedRoutine[];
   workouts: Workout[];
   /** `null`: nunca se eligieron. */
   settings: Settings | null;
+  /** `null`: Inicio está como viene. */
+  homeLayout: HomeLayout | null;
 }
 
 export interface BackupManifest extends Omit<LibraryData, 'tracks'> {
@@ -34,6 +42,7 @@ export interface BackupManifest extends Omit<LibraryData, 'tracks'> {
   createdAt: number;
   /** `file`: dónde está el audio dentro de la copia. */
   tracks: (Track & { file: string })[];
+  playlistCovers: { playlistId: string; file: string; mime: string }[];
   profile: { name: string; description: string; photo: { file: string; mime: string } | null } | null;
 }
 
@@ -60,8 +69,26 @@ const isTrack = (row: Row): boolean =>
   (row.danceId === null || isDance(row.danceId)) &&
   (row.bpm === null || isNumber(row.bpm));
 
-const isCollection = (row: Row): boolean =>
+const isLegacyCollection = (row: Row): boolean =>
   isNamed(row) && (row.kind === 'folder' || row.kind === 'playlist') && isTexts(row.trackIds);
+
+const isFolder = (row: Row): boolean => isNamed(row) && isNumber(row.order);
+
+/** Una playlist cuya carpeta no viene en la copia no se podría abrir desde ningún lado. */
+const areCollections = (rows: unknown, folders: unknown): boolean => {
+  if (!isRows(folders, isFolder)) return false;
+  const ids = new Set((folders as Row[]).map(({ id }) => id));
+  return isRows(rows, (row) => isNamed(row) && isNumber(row.order) && isTexts(row.trackIds) && ids.has(row.folderId));
+};
+
+const isImage = (value: unknown): boolean =>
+  isRow(value) && isText(value.file) && isText(value.mime) && value.mime.startsWith('image/');
+
+const isHomeItem = (item: string): boolean =>
+  item.startsWith('playlist:') || (item.startsWith('dance:') && isDance(item.slice('dance:'.length)));
+
+const isHomeLayout = (value: unknown): boolean =>
+  value === null || (Array.isArray(value) && value.every((item) => isText(item) && isHomeItem(item)));
 
 const isSetup = (value: unknown): boolean =>
   isRow(value) &&
@@ -80,10 +107,17 @@ const isBlock = (block: Row): boolean => {
 const isRoutine = (row: Row): boolean =>
   isNamed(row) && isRow(row.plan) && isNumber(row.plan.totalSec) && isRows(row.plan.blocks, isBlock);
 
+const isDanceTimes = (value: unknown): boolean =>
+  isRow(value) && Object.entries(value).every(([id, seconds]) => isDance(id) && isNumber(seconds));
+
+const isFolderTime = (value: unknown): boolean =>
+  isRow(value) && isText(value.name) && isNumber(value.seconds) && isDanceTimes(value.dances) &&
+  isRow(value.playlists) && Object.values(value.playlists).every((playlist) => isRow(playlist) && isText(playlist.name) && isNumber(playlist.seconds));
+
 const isWorkout = (row: Row): boolean =>
   isText(row.id) && isText(row.day) && isText(row.source) &&
   isNumber(row.startedAt) && isNumber(row.totalSec) && isNumber(row.finals) &&
-  isRow(row.dances) && Object.entries(row.dances).every(([id, seconds]) => isDance(id) && isNumber(seconds)) &&
+  isDanceTimes(row.dances) &&
   isRow(row.songs) && Object.values(row.songs).every((song) => isRow(song) && isText(song.title) && isNumber(song.plays));
 
 const isSettings = (value: unknown): boolean =>
@@ -95,7 +129,7 @@ const isSettings = (value: unknown): boolean =>
 const isProfile = (value: unknown): boolean =>
   value === null ||
   (isRow(value) && isText(value.name) && isText(value.description) &&
-    (value.photo === null || (isRow(value.photo) && isText(value.photo.file) && isText(value.photo.mime) && value.photo.mime.startsWith('image/'))));
+    (value.photo === null || isImage(value.photo)));
 
 /**
  * Revisa todo antes de escribir nada: una fila mal formada quedaría en la base y
@@ -110,20 +144,43 @@ export function parseManifest(json: string): BackupManifest | 'invalid' | 'newer
   }
   if (!isRow(value) || value.format !== FORMAT || !isNumber(value.schemaVersion)) return 'invalid';
   if (value.schemaVersion > SCHEMA_VERSION) return 'newer';
+  const hasFolders = value.schemaVersion >= FOLDERS_VERSION;
   const valid =
     value.schemaVersion >= OLDEST_VERSION &&
     isRows(value.tracks, isTrack) &&
-    isRows(value.collections, isCollection) &&
+    (hasFolders
+      ? areCollections(value.collections, value.folders) &&
+        isRows(value.playlistCovers, (cover) => isText(cover.playlistId) && isImage(cover)) &&
+        isHomeLayout(value.homeLayout) &&
+        isRows(value.workouts, (row) => isRow(row.folders) && Object.values(row.folders).every(isFolderTime))
+      : isRows(value.collections, isLegacyCollection)) &&
     isRows(value.simulations, (row) => isNamed(row) && isSetup(row.setup)) &&
     isRows(value.routines, isRoutine) &&
     isRows(value.workouts, isWorkout) &&
     isSettings(value.settings) &&
     isProfile(value.profile);
-  return valid ? upgradeManifest(value as unknown as BackupManifest) : 'invalid';
+  if (!valid) return 'invalid';
+  return withHighlightChosen(hasFolders ? (value as unknown as BackupManifest) : withFolders(value as unknown as LegacyManifest));
 }
 
-/** Lo mismo que hace la versión 7 de la base con lo guardado antes. */
-function upgradeManifest(manifest: BackupManifest): BackupManifest {
+type LegacyManifest = Omit<BackupManifest, 'folders' | 'collections' | 'workouts' | 'homeLayout' | 'playlistCovers'> & {
+  collections: LegacyCollection[];
+  workouts: Omit<Workout, 'folders'>[];
+};
+
+/** Lo mismo que hace la versión 8 de la base con lo guardado antes. */
+function withFolders(manifest: LegacyManifest): BackupManifest {
+  return {
+    ...manifest,
+    ...upgradeCollections(manifest.collections),
+    workouts: manifest.workouts.map((workout) => ({ ...workout, folders: {} })),
+    homeLayout: null,
+    playlistCovers: [],
+  };
+}
+
+/** Y la versión 7. */
+function withHighlightChosen(manifest: BackupManifest): BackupManifest {
   return {
     ...manifest,
     schemaVersion: SCHEMA_VERSION,

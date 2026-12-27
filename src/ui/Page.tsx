@@ -6,13 +6,15 @@ import { BackIcon } from './icons';
 
 interface PageHeaderProps {
   title: string;
+  /** El color de lo que creó la persona. */
+  tone?: 'folder';
   /** Ruta del nivel superior, para pantallas internas. */
   backTo?: string;
   meta?: ReactNode;
   actions?: ReactNode;
 }
 
-export function PageHeader({ title, backTo, meta, actions }: PageHeaderProps) {
+export function PageHeader({ title, tone, backTo, meta, actions }: PageHeaderProps) {
   const { t } = useTranslation();
   const leading = use(HeaderLeading);
   return (
@@ -28,7 +30,9 @@ export function PageHeader({ title, backTo, meta, actions }: PageHeaderProps) {
           {leading}
           <div className="min-w-0">
             {/* Una línea mide lo mismo que el icono: quedan centrados. */}
-            <h1 className="py-1 font-display text-4xl leading-none font-extrabold tracking-tight text-balance break-words lg:py-0 lg:text-5xl">
+            <h1
+              className={`py-1 font-display text-4xl leading-none font-extrabold tracking-tight text-balance break-words lg:py-0 lg:text-5xl ${tone === 'folder' ? 'text-folder' : ''}`}
+            >
               {title}
             </h1>
             {meta && <div className="mt-1 text-sm text-muted">{meta}</div>}

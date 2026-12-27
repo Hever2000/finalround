@@ -6,7 +6,7 @@ import type { Workout } from '@/domain/workout';
 let next = 0;
 const practice = (day: string, changes: Partial<Workout> = {}): Workout => ({
   id: `p${(next += 1)}`, startedAt: new Date(`${day}T18:00`).getTime(), day, source: 'library', totalSec: 0, dances: {},
-  songs: {}, finals: 0, routineName: null, completed: false, ...changes,
+  folders: {}, songs: {}, finals: 0, routineName: null, completed: false, ...changes,
 });
 
 const history = [

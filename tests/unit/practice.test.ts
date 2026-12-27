@@ -109,7 +109,7 @@ describe('Música', () => {
     await recorder.save();
     expect(only()).toEqual({
       id: 'r1', startedAt: clock - 40_000, day: '2026-12-25', source: 'library', totalSec: 40, dances: { samba: 40 },
-      songs: { sam: { title: 'Tema sam', plays: 1 } }, finals: 0, routineName: null, completed: false,
+      folders: {}, songs: { sam: { title: 'Tema sam', plays: 1 } }, finals: 0, routineName: null, completed: false,
     });
   });
 

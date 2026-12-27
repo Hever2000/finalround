@@ -10,7 +10,8 @@
 
 /*
  * Azul medianoche: el color del frac de competencia. El blanco del dorsal es el
- * color de acción. Carmín y champagne solo identifican Latin y Standard.
+ * color de acción. Carmín y champagne solo identifican Latin y Standard; el
+ * verde agua, las carpetas que crea cada persona.
  */
 :root {
   color-scheme: dark;
@@ -24,6 +25,7 @@
   --on-action: #0e1633;
   --latin: #ff7185;
   --standard: #ebd09a;
+  --folder: #6fd3c1;
   --danger: #ff9a8f;
   --nav-height: 3.75rem;
   --mini-height: 4rem;
@@ -42,6 +44,7 @@
   --on-action: #ffffff;
   --latin: #bd1f3d;
   --standard: #7b5a10;
+  --folder: #0f6b5e;
   --danger: #a82315;
 }
 
@@ -58,6 +61,7 @@
   --color-on-action: var(--on-action);
   --color-latin: var(--latin);
   --color-standard: var(--standard);
+  --color-folder: var(--folder);
   --color-danger: var(--danger);
   --font-sans: 'Golos', system-ui, sans-serif;
   --font-display: 'Sofia Condensed', 'Golos', system-ui, sans-serif;
@@ -284,6 +288,13 @@
     outline: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
     outline-offset: -1px;
     user-select: none;
+  }
+  /* Playlist sin portada propia: gris en los dos temas, sin el azul del resto. */
+  .artwork-empty {
+    display: inline-grid;
+    place-items: center;
+    background: linear-gradient(145deg, #7d828c, #565b65);
+    color: #f1f2f4;
   }
 }
 

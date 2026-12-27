@@ -18,7 +18,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const workout = (id: string, startedAt: number, totalSec = 90): Workout => ({
   id, startedAt, totalSec, dances: { samba: 90 }, finals: 0, routineName: null, completed: false,
-  day: '2026-01-01', source: 'routine', songs: {},
+  day: '2026-01-01', source: 'routine', folders: {}, songs: {},
 });
 
 it('guarda, renombra, reemplaza y borra rutinas', async () => {
@@ -102,7 +102,7 @@ it('actualizar desde la versión 4 conserva la biblioteca y las finales guardada
   expect(await current.covers.count()).toBe(1);
   expect(await current.routines.count()).toBe(0);
   expect(await current.workouts.count()).toBe(0);
-  expect(current.verno).toBe(7);
+  expect(current.verno).toBe(8);
   await current.delete();
 });
 
@@ -159,7 +159,7 @@ it('actualizar desde la versión 5 conserva los entrenamientos y les suma el dí
   old.close();
 
   const current = new FinalRoundDatabase(name);
-  expect(await current.workouts.toArray()).toEqual([{ ...before, day: '2026-12-20', source: 'routine', songs: {} }]);
+  expect(await current.workouts.toArray()).toEqual([{ ...before, day: '2026-12-20', source: 'routine', songs: {}, folders: {} }]);
   expect(await current.routines.toArray()).toEqual([routine]);
   expect(await current.tracks.count()).toBe(1);
   current.close();

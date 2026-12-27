@@ -70,6 +70,6 @@ it('organiza solo lo que no tiene baile ni está en una lista', () => {
     makeTrack({ id: 'con baile', title: 'Samba 2', danceId: 'rumba' }),
     makeTrack({ id: 'en carpeta', title: 'Samba 3' }),
   ];
-  const folder = { id: 'f', kind: 'folder' as const, name: 'F', trackIds: ['en carpeta'], createdAt: 1, updatedAt: 1 };
+  const folder = { id: 'f', folderId: 'x', name: 'F', trackIds: ['en carpeta'], order: 0, createdAt: 1, updatedAt: 1 };
   expect([...organizableByTitle(tracks, [folder])]).toEqual([['suelta', 'samba']]);
 });

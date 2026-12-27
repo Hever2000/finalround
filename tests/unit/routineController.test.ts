@@ -585,7 +585,7 @@ describe('historial', () => {
     };
     expect(state().workout).toEqual(summary);
     expect(saved()).toEqual({
-      ...summary, id: 'w', startedAt: 1_000_000, day: dayOf(1_000_000), source: 'routine',
+      ...summary, id: 'w', startedAt: 1_000_000, day: dayOf(1_000_000), source: 'routine', folders: {},
       songs: {
         calor: once('calor'),
         // Entera y después cortada: dos veces.

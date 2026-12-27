@@ -87,7 +87,7 @@ class Recording {
     if (!part) {
       part = {
         id: this.createId(), startedAt: Math.round(time), day, source: this.source,
-        totalSec: 0, dances: {}, songs: {}, finals: 0, routineName: this.routineName, completed: false,
+        totalSec: 0, dances: {}, folders: {}, songs: {}, finals: 0, routineName: this.routineName, completed: false,
       };
       this.parts.set(day, part);
     }

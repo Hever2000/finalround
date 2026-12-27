@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { audioPaused, audioTime, closeSummary, expectAdvancing, importFiles, mp3, wav } from './helpers';
+import { audioPaused, audioTime, closeSummary, expectAdvancing, importFiles, newFolder, newPlaylist, mp3, wav } from './helpers';
 
 let problems: string[];
 
@@ -140,12 +140,11 @@ test('funciona sin conexión después de la primera carga', async ({ page, conte
   await expect(page.getByText('Canción de prueba')).toBeVisible();
 });
 
-test('carpetas: crear, agregar, ordenar con teclado, cambiar nombre y eliminar sin perder temas', async ({ page }) => {
+test('una playlist: crear, agregar, ordenar con teclado, cambiar nombre y eliminar sin perder temas', async ({ page }) => {
   await seedTango(page);
   await page.goto('/library');
-  await page.getByRole('button', { name: 'Nueva carpeta' }).click();
-  await page.getByLabel('Nombre', { exact: true }).fill('Coreo');
-  await page.getByRole('button', { name: 'Crear' }).click();
+  await newFolder(page, 'Shows');
+  await newPlaylist(page, 'Shows', 'Coreo');
   await page.getByRole('link', { name: /Coreo/ }).click();
   await page.getByRole('button', { name: 'Agregar canciones' }).click();
   await page.getByLabel(/A corto/).check();
@@ -166,15 +165,17 @@ test('carpetas: crear, agregar, ordenar con teclado, cambiar nombre y eliminar s
   await expect(rows.first()).toHaveAccessibleName('Reproducir B largo');
 
   await page.getByRole('button', { name: 'Opciones de la lista' }).click();
-  await page.getByRole('button', { name: 'Cambiar nombre' }).click();
+  await page.getByRole('button', { name: 'Editar nombre y portada' }).click();
   await page.getByLabel('Nombre', { exact: true }).fill('Final');
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Final');
 
   await page.getByRole('button', { name: 'Opciones de la lista' }).click();
-  await page.getByRole('button', { name: 'Eliminar carpeta' }).click();
+  await page.getByRole('button', { name: 'Eliminar playlist' }).click();
   await page.getByRole('button', { name: 'Eliminar', exact: true }).click();
-  await expect(page).toHaveURL('/library');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Shows');
+  await expect(page.getByText('Todavía no hay playlists')).toBeVisible();
+  await page.goto('/library');
   await expect(page.getByRole('link', { name: 'Todas las canciones 3' })).toBeVisible();
 });
 
@@ -274,11 +275,14 @@ test('selección múltiple: cambiar el baile y agregar a una lista nueva', async
   await page.getByRole('button', { name: 'Agregar a lista' }).click();
   await page.getByRole('button', { name: 'Nueva playlist' }).click();
   await page.getByLabel('Nombre', { exact: true }).fill('Ronda');
+  // Sin carpetas todavía, se crea una con la playlist.
+  await expect(page.getByRole('button', { name: 'Crear' })).toBeDisabled();
+  await page.getByLabel('Nombre de la carpeta').fill('Práctica');
   await page.getByRole('button', { name: 'Crear' }).click();
   await expect(page.getByText('3 canciones agregadas a «Ronda»')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reproducir A corto' })).toBeVisible();
   await page.goto('/library');
-  await expect(page.getByRole('link', { name: 'Ronda 3' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Práctica' }).getByRole('link', { name: 'Ronda 3' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Jive 2' })).toBeVisible();
 });
 

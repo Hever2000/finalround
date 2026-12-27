@@ -153,9 +153,10 @@ it('actualizar desde la versión 2 conserva temas, BPM, audio y cola, y deja las
   const current = new FinalRoundDatabase(name);
   expect(await current.tracks.toArray()).toEqual([track]);
   expect(await (await current.audioFiles.get('viejo'))?.blob.text()).toBe('audio original');
-  expect(await current.collections.toArray()).toEqual([folder]);
+  expect(await current.collections.toArray()).toEqual([{ id: 'f', folderId: 'folder:f', name: 'Final', trackIds: ['viejo'], order: 0, createdAt: 1, updatedAt: 1 }]);
+  expect(await current.folders.toArray()).toEqual([{ id: 'folder:f', name: 'Final', order: 0, createdAt: 1, updatedAt: 1 }]);
   expect(await current.playerState.toArray()).toEqual([queue]);
   expect(await current.covers.count()).toBe(0);
-  expect(current.verno).toBe(7);
+  expect(current.verno).toBe(8);
   await current.delete();
 });
