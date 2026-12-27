@@ -55,8 +55,10 @@ test('carpetas propias al nivel de Latin y Standard: crear, ordenar, renombrar y
 
   // Con el mismo nombre que un baile: es otra cosa, y no cambia el baile.
   await open(page, 'Tango');
-  await expect(page.getByText('Todavía no hay playlists')).toBeVisible();
+  // Primero la pantalla: en Música, cada carpeta vacía dice lo mismo.
   await expect(page).toHaveURL(/\/library\/folder\//);
+  await expect(title(page)).toHaveText('Tango');
+  await expect(page.getByText('Todavía no hay playlists')).toBeVisible();
   await page.goBack();
   await region(page, 'Tango').getByRole('link', { name: 'Tango' }).click();
   await page.getByRole('button', { name: 'Opciones de la carpeta' }).click();
@@ -103,6 +105,8 @@ test('playlists: agregar, portada, ordenar, mover y eliminar la carpeta sin perd
 
   await page.goto('/library');
   await region(page, 'Milongas').getByRole('link', { name: 'Clásicos 1' }).click();
+  // En Música también hay portadas grises: una por playlist.
+  await expect(title(page)).toHaveText('Clásicos');
   await expect(page.getByRole('main').locator('.artwork-empty')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reproducir Poema' })).toBeVisible();
   await shot(page, 'playlist-gris');
@@ -140,6 +144,7 @@ test('playlists: agregar, portada, ordenar, mover y eliminar la carpeta sin perd
   await rows.filter({ hasText: 'Clásicos' }).click();
   await page.getByRole('button', { name: 'Opciones de la lista' }).click();
   await page.getByRole('button', { name: 'Mover a otra carpeta' }).click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Salsa' })).toBeVisible();
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Milongas' })).toHaveCount(0);
   await shot(page, 'mover');
   await page.getByRole('dialog').getByRole('button', { name: 'Salsa' }).click();
@@ -187,6 +192,7 @@ test('en los tres idiomas y los dos temas, Música, la carpeta y la playlist ent
   await importFiles(page, [wav('Desde el alma.wav', 1, 500)]);
   await closeSummary(page);
   await region(page, long).getByRole('listitem').getByRole('link').click();
+  await expect(page).toHaveURL(/\/collection\//);
   const playlist = page.url();
   await page.getByRole('link', { name: 'Volver' }).click();
   await region(page, long).getByRole('link', { name: long, exact: true }).click();
