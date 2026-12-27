@@ -9,6 +9,7 @@ import { BackupSection } from './components/BackupSection';
 import { InstallSection } from './components/InstallSection';
 import { SettingsSection } from './components/SettingsSection';
 import { StorageSection } from './components/StorageSection';
+import { UsageSection } from './components/UsageSection';
 import { updateSettings, useSettings } from './settingsStore';
 
 /** Cada idioma con su propio nombre: no se traducen. */
@@ -46,6 +47,7 @@ export function SettingsPage() {
         <StorageSection />
         <BackupSection />
         <InstallSection />
+        <UsageSection />
         <SettingsSection title={t('settings.about')}>
           <AboutApp />
         </SettingsSection>

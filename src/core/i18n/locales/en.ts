@@ -685,6 +685,13 @@ export const en: Translation = {
       unknown: 'Something failed. Try again.',
     },
   },
+  usage: {
+    notice: 'FinalRound counts how many installs are in use, with a random number. It never sends your music, your name or your workouts. You can turn it off in Settings.',
+    close: 'Got it',
+    title: 'Anonymous usage',
+    toggle: 'Count this install',
+    body: 'Once a day it sends a random number, the device type, the version and whether the app is installed. Turning it off deletes the number from this device.',
+  },
   update: {
     ready: 'A new version is available.',
     waiting: 'A new version is available. Pause the music to update.',
