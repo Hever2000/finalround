@@ -181,6 +181,11 @@ test('en los tres idiomas y los dos temas, Música, la carpeta y la playlist ent
   await newFolder(page, long);
   await newPlaylist(page, long, 'Playlist con un nombre larguísimo que no entra en el renglón');
   await newFolder(page, 'Hip-Hop');
+  // Con una canción: aparecen los botones de reproducir.
+  await page.getByRole('button', { name: 'Importar', exact: true }).click();
+  await page.getByLabel('Playlist', { exact: true }).selectOption({ index: 1 });
+  await importFiles(page, [wav('Desde el alma.wav', 1, 500)]);
+  await closeSummary(page);
   await region(page, long).getByRole('listitem').getByRole('link').click();
   const playlist = page.url();
   await page.getByRole('link', { name: 'Volver' }).click();
@@ -197,6 +202,15 @@ test('en los tres idiomas y los dos temas, Música, la carpeta y la playlist ent
       await page.goto(url);
       await expect(title(page)).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${name} ${language}`).toBeLessThanOrEqual(0);
+      if (name === 'playlist') {
+        for (const width of [360, 390]) {
+          await page.setViewportSize({ width, height: 667 });
+          const tops = await page.getByRole('main').locator('header button').evaluateAll((buttons) => buttons.slice(-4).map((element) => element.getBoundingClientRect().top + element.clientHeight / 2));
+          expect(tops).toHaveLength(4);
+          expect(Math.max(...tops) - Math.min(...tops), `${language} ${width}`).toBeLessThan(2);
+        }
+        await page.setViewportSize({ width: 375, height: 667 });
+      }
       if (process.env.FOLDER_SHOTS) await page.screenshot({ path: `${process.env.FOLDER_SHOTS}/${name}-${language}-${theme}.png`, animations: 'disabled', fullPage: true });
     }
   }

@@ -315,13 +315,13 @@ const saved = async () => {
   await recorder.save();
   return only();
 };
+const put = async (id: string, playlistId?: string) => {
+  player.playTracks([id], 0, { playlistId });
+  await settleDb();
+};
 
 describe('carpetas propias, con la base de verdad', () => {
   let stop: () => void;
-  const put = async (id: string, playlistId?: string) => {
-    player.playTracks([id], 0, { playlistId });
-    await settleDb();
-  };
 
   beforeEach(async () => {
     await Promise.all(db.tables.map((table) => table.clear()));

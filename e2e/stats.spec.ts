@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { audioTime, closeSummary, expectAdvancing, importFiles, wav } from './helpers';
+import { audioTime, closeSummary, expectAdvancing, importFiles, newFolder, newPlaylist, wav } from './helpers';
 
 let problems: string[];
 
@@ -21,7 +21,7 @@ const overall = (page: Page) => page.getByTestId('overall');
 const slider = (page: Page, dance: string) => page.getByRole('slider', { name: `${dance}: ajustar tiempo` });
 const time = (page: Page, dance: string) => page.getByTestId('dance-times').getByLabel(dance, { exact: true });
 
-type Row = { id: string; day: string; source: string; totalSec: number; dances: Record<string, number>; songs: Record<string, { plays: number }>; finals: number };
+type Row = { id: string; day: string; source: string; totalSec: number; dances: Record<string, number>; folders: Record<string, { name: string; seconds: number }>; songs: Record<string, { plays: number }>; finals: number };
 
 const readHistory = (page: Page) =>
   page.evaluate(
@@ -226,6 +226,127 @@ test('mover el tiempo de un baile se lo saca a los otros, sin tocar calentamient
   await button(page, 'Repartir por igual').click();
   const equal = await time(page, 'Samba').inputValue();
   await expect(time(page, 'Cha-Cha-Cha')).toHaveValue(equal);
+});
+
+const split = (scope: ReturnType<typeof overall>) => scope.getByRole('list', { name: 'Reparto del tiempo' });
+const groupRow = (scope: ReturnType<typeof overall>, name: string) => split(scope).locator(':scope > li').filter({ hasText: name });
+/** Suena hasta sumar `seconds` más, y pausa. */
+async function listenFor(page: Page, seconds: number) {
+  const player = page.getByRole('region', { name: 'Reproductor' });
+  const start = await audioTime(page);
+  await expect.poll(() => audioTime(page), { timeout: 20_000 }).toBeGreaterThan(start + seconds);
+  await player.getByRole('button', { name: 'Pausar' }).click();
+  await expect(player.getByRole('button', { name: 'Reproducir' })).toBeVisible();
+}
+
+test('cada reproducción suma a la carpeta de donde salió, también desde la búsqueda y al recargar', async ({ page }) => {
+  await page.goto('/library');
+  await newFolder(page, 'Tango');
+  await newPlaylist(page, 'Tango', 'Milongas');
+  await newFolder(page, 'Shows');
+  await newPlaylist(page, 'Shows', 'Gala');
+  await button(page, 'Importar').click();
+  await page.getByLabel('Playlist', { exact: true }).selectOption({ label: 'Milongas' });
+  await importFiles(page, [wav('Poema.wav', 90, 300)]);
+  await closeSummary(page);
+  await button(page, 'Importar').click();
+  await page.getByLabel('Playlist', { exact: true }).selectOption({ label: 'Gala' });
+  await importFiles(page, [wav('Tema samba.wav', 90, 400)], 'Samba');
+  await closeSummary(page);
+
+  // Desde la playlist, y siguiendo después de recargar.
+  await page.getByRole('link', { name: 'Milongas 1' }).click();
+  await button(page, 'Reproducir').click();
+  await listenFor(page, 3);
+  await page.reload();
+  await page.getByRole('region', { name: 'Reproductor' }).getByRole('button', { name: 'Reproducir' }).click();
+  await listenFor(page, 3);
+  // Desde la búsqueda: está en una sola carpeta.
+  await page.goto('/library');
+  await page.getByLabel('Buscar por título, artista o álbum').fill('Poema');
+  await button(page, 'Reproducir Poema').click();
+  await listenFor(page, 3);
+  // Una Samba desde una carpeta propia, y otra vez desde su baile.
+  await page.goto('/library');
+  await page.getByRole('link', { name: 'Gala 1' }).click();
+  await button(page, 'Reproducir Tema samba').click();
+  await listenFor(page, 4);
+  await page.goto('/library/dance/samba');
+  await button(page, 'Reproducir Tema samba').click();
+  await listenFor(page, 2);
+
+  await expect.poll(async () => (await readHistory(page)).reduce((sum, row) => sum + row.totalSec, 0)).toBeGreaterThan(13);
+  const rows = await readHistory(page);
+  const seconds = (name: string) => rows.flatMap(({ folders }) => Object.values(folders)).reduce((sum, folder) => sum + (folder.name === name ? folder.seconds : 0), 0);
+  expect(seconds('Tango')).toBeGreaterThanOrEqual(9);
+  expect(seconds('Shows')).toBeGreaterThanOrEqual(4);
+  expect(rows.reduce((sum, { dances }) => sum + (dances.samba ?? 0), 0)).toBeGreaterThanOrEqual(6);
+  expect(rows.some(({ dances }) => dances.tango)).toBe(false);
+
+  await page.goto('/training/stats');
+  for (const scope of [day(page), overall(page)]) {
+    await expect(split(scope).locator(':scope > li')).toHaveText([/^Latin/, /^Tango/, /^Shows/]);
+    const percents = (await split(scope).innerText()).match(/\d+(?=\s%)/g)!.map(Number);
+    expect(percents).toHaveLength(3);
+    expect(percents.reduce((sum, value) => sum + value, 0)).toBe(100);
+    await expect(groupRow(scope, 'Tango')).toContainText(`${seconds('Tango')} s`);
+    await expect(groupRow(scope, 'Tango').getByText('Milongas')).toBeHidden();
+    await groupRow(scope, 'Tango').locator('summary').click();
+    await expect(groupRow(scope, 'Tango').getByRole('list', { name: 'Tango' }).getByRole('listitem')).toHaveText([`Milongas${seconds('Tango')} s`]);
+  }
+
+  // Renombrar cambia el nombre en lo ya practicado; eliminar no borra nada.
+  await page.goto('/library');
+  await page.getByRole('region', { name: 'Shows' }).getByRole('link', { name: 'Shows' }).click();
+  await button(page, 'Opciones de la carpeta').click();
+  await button(page, 'Cambiar nombre').click();
+  await page.getByLabel('Nombre', { exact: true }).fill('Coreografías');
+  await button(page, 'Guardar').click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Coreografías');
+  await page.goto('/library');
+  await page.getByRole('region', { name: 'Tango' }).getByRole('link', { name: 'Tango' }).click();
+  await button(page, 'Opciones de la carpeta').click();
+  await button(page, 'Eliminar carpeta').click();
+  await button(page, 'Eliminar').click();
+  await expect(page).toHaveURL('/library');
+  await page.goto('/training/stats');
+  await expect(split(overall(page)).locator(':scope > li')).toHaveText([/^Latin/, /^Tango/, /^Coreografías/]);
+});
+
+const folderTime = (name: string, seconds: number, playlists: Record<string, number>) => ({
+  name, seconds, dances: {}, playlists: Object.fromEntries(Object.entries(playlists).map(([list, value]) => [list, { name: list, seconds: value }])),
+});
+
+test('el reparto con muchas carpetas se lee en el teléfono, en los dos temas', async ({ page }) => {
+  await page.goto('/training');
+  await addHistory(page, [
+    ...pastRows(),
+    {
+      ...lastMonth(10), id: 'p3', source: 'library', totalSec: 6000, dances: {}, finals: 0, routineName: null, completed: false, songs: {},
+      folders: {
+        f1: folderTime('Tango salón y milonga traspié para el metropolitano', 3300, { 'Clásicos de la guardia vieja y algo más': 2100, Milongas: 900 }),
+        f2: folderTime('Bachata', 1500, { Básicos: 1500 }),
+        f3: folderTime('Hip-Hop', 400, { Batallas: 400 }),
+      },
+    },
+  ]);
+  for (const [language, theme] of [['es', 'dark'], ['en', 'light'], ['ru', 'light']] as const) {
+    await page.goto('/settings');
+    await page.locator('select').filter({ has: page.locator('option[value="ru"]') }).selectOption(language);
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    await page.locator('select').filter({ has: page.locator('option[value="light"]') }).selectOption(theme);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.goto('/training/stats');
+    await page.locator('section').first().getByRole('button').first().click();
+    await page.locator('[data-trained]').first().click();
+    for (const scope of [day(page), overall(page)]) {
+      await expect(scope.locator('details')).toHaveCount(3);
+      await scope.locator('summary').first().click();
+      await expect(scope.locator('details').first().getByRole('listitem')).toHaveCount(3);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), language).toBeLessThanOrEqual(0);
+    if (process.env.STATS_SHOTS) await page.screenshot({ path: `${process.env.STATS_SHOTS}/stats-${language}-${theme}.png`, animations: 'disabled', fullPage: true });
+  }
 });
 
 test('las estadísticas y el reparto entran en 320 px, en los tres idiomas', async ({ page }) => {
