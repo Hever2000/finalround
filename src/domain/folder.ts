@@ -14,6 +14,25 @@ export interface Folder {
   updatedAt: number;
 }
 
+/** Desde qué carpeta suena una canción. Los nombres son los de ese momento. */
+export interface FolderOrigin {
+  folderId: string;
+  folderName: string;
+  /** `null`: se sabe la carpeta, pero la canción está en varias de sus playlists. */
+  playlist: { id: string; name: string } | null;
+}
+
+/**
+ * La carpeta que comparten todas esas playlists. Si están en más de una, no hay
+ * forma de saber cuál se estaba practicando: `undefined`.
+ */
+export function commonOrigin(playlists: readonly Collection[], folders: readonly Folder[]): FolderOrigin | undefined {
+  const [first] = playlists;
+  const folder = folders.find(({ id }) => id === first?.folderId);
+  if (!first || !folder || playlists.some(({ folderId }) => folderId !== folder.id)) return undefined;
+  return { folderId: folder.id, folderName: folder.name, playlist: playlists.length === 1 ? { id: first.id, name: first.name } : null };
+}
+
 export const MIGRATED_FOLDER_ID = 'folder:migrated';
 
 interface Ordered {

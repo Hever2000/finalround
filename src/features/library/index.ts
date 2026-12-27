@@ -10,4 +10,4 @@ export { AddTracksSheet } from './sheets/AddTracksSheet';
 export { PickTrackSheet } from './sheets/PickTrackSheet';
 export { ImportSheet } from './sheets/ImportSheet';
 export { useFolderName } from './useFolderName';
-export { useLibrary } from './useLibrary';
+export { useLibrary, type Library } from './useLibrary';

@@ -1,8 +1,9 @@
 import type { AudioEngine, AudioSource, PlaybackMonitor, SessionOwner } from '@/core/audio';
 import { dayOf, endOfDay, type DayKey } from '@/domain/calendar';
+import type { DanceId } from '@/domain/dances';
 import { PlaybackMeter, type MeterSink } from '@/domain/playbackMeter';
 import type { HeardSong } from '@/domain/soundContent';
-import type { Workout, WorkoutSource } from '@/domain/workout';
+import type { FolderTime, Workout, WorkoutSource } from '@/domain/workout';
 
 export interface PracticeDeps {
   engine: Pick<AudioEngine, 'setMonitor'>;
@@ -31,15 +32,15 @@ class Recording {
   ) {}
 
   /** Una canción que cruza la medianoche suma a los dos días. */
-  add({ danceId }: HeardSong, seconds: number, from: number, to: number): void {
+  add(song: HeardSong, seconds: number, from: number, to: number): void {
     this.totalSec += seconds;
     const perMs = to > from ? seconds / (to - from) : 0;
     let start = from;
     for (let midnight = endOfDay(start); midnight < to; midnight = endOfDay(start)) {
-      this.addTo(this.partAt(start), danceId, (midnight - start) * perMs);
+      this.addTo(this.partAt(start), song, (midnight - start) * perMs);
       start = midnight;
     }
-    this.addTo(this.partAt(start), danceId, perMs > 0 ? (to - start) * perMs : seconds);
+    this.addTo(this.partAt(start), song, perMs > 0 ? (to - start) * perMs : seconds);
   }
 
   addPlay({ trackId, title }: HeardSong, at: number): void {
@@ -94,9 +95,19 @@ class Recording {
     return part;
   }
 
-  private addTo(part: Workout, danceId: HeardSong['danceId'], seconds: number): void {
+  private addTo(part: Workout, { danceId, folder: origin }: HeardSong, seconds: number): void {
     part.totalSec += seconds;
     if (danceId) part.dances[danceId] = (part.dances[danceId] ?? 0) + seconds;
+    if (origin) {
+      const folder = (part.folders[origin.folderId] ??= { name: '', seconds: 0, playlists: {}, dances: {} });
+      folder.name = origin.folderName;
+      folder.seconds += seconds;
+      if (danceId) folder.dances[danceId] = (folder.dances[danceId] ?? 0) + seconds;
+      if (origin.playlist) {
+        const { id, name } = origin.playlist;
+        folder.playlists[id] = { name, seconds: (folder.playlists[id]?.seconds ?? 0) + seconds };
+      }
+    }
     this.unsaved.add(part);
   }
 }
@@ -105,10 +116,46 @@ function rounded(dances: Workout['dances']): Workout['dances'] {
   return Object.fromEntries(Object.entries(dances).flatMap(([id, seconds]) => (Math.round(seconds) > 0 ? [[id, Math.round(seconds)]] : [])));
 }
 
+/** Segundos enteros que suman lo mismo que el total redondeado: al restarlos no aparece tiempo de la nada. */
+function wholeSeconds(values: readonly number[]): number[] {
+  let sum = 0;
+  return values.map((value) => {
+    const before = Math.round(sum);
+    sum += value;
+    return Math.round(sum) - before;
+  });
+}
+
+function roundedFolders(folders: Workout['folders']): Workout['folders'] {
+  const entries = Object.entries(folders);
+  // Cada baile, repartido entre las carpetas.
+  const dances = entries.map((): FolderTime['dances'] => ({}));
+  for (const danceId of new Set(entries.flatMap(([, folder]) => Object.keys(folder.dances) as DanceId[]))) {
+    const seconds = wholeSeconds(entries.map(([, folder]) => folder.dances[danceId] ?? 0));
+    for (const [index, value] of seconds.entries()) if (value > 0) dances[index]![danceId] = value;
+  }
+  return Object.fromEntries(
+    entries.map(([id, { name, seconds, playlists }], index) => {
+      const listed = Object.entries(playlists);
+      const listedSeconds = wholeSeconds(listed.map(([, playlist]) => playlist.seconds));
+      return [
+        id,
+        {
+          name,
+          seconds: Math.round(seconds),
+          playlists: Object.fromEntries(listed.map(([key, playlist], at) => [key, { name: playlist.name, seconds: listedSeconds[at]! }])),
+          dances: dances[index]!,
+        },
+      ];
+    }),
+  );
+}
+
 const toRow = (part: Workout): Workout => ({
   ...part,
   totalSec: Math.round(part.totalSec),
   dances: rounded(part.dances),
+  folders: roundedFolders(part.folders),
   songs: structuredClone(part.songs),
 });
 

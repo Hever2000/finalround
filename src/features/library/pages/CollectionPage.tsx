@@ -58,7 +58,7 @@ export function CollectionPage() {
         }
         actions={
           <>
-            <PlayButtons tracks={tracks} />
+            <PlayButtons tracks={tracks} playlistId={collection.id} compact />
             <IconButton label={t('collection.addSongs')} className="bg-raised" onClick={() => setAdding(true)}>
               <PlusIcon />
             </IconButton>

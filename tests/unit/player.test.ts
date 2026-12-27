@@ -35,6 +35,7 @@ function createController() {
     getTrack: async (id) => makeTrack({ id, title: id }),
     getBlob: async (id) => (missing.has(id) ? null : new Blob([id])),
     getCover: async (id) => covers.get(id) ?? null,
+    getOrigin: async () => undefined,
     loadState: async () => saved,
     saveState: async (snapshot) => {
       saved = snapshot;
@@ -82,6 +83,7 @@ it('al editar el tema que suena, actualiza la pantalla bloqueada sin cortar el a
     getTrack: async (id) => makeTrack({ id, title }),
     getBlob: async (id) => new Blob([id]),
     getCover: async () => null,
+    getOrigin: async () => undefined,
     loadState: async () => null,
     saveState: async () => undefined,
   });

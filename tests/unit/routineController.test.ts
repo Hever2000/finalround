@@ -97,6 +97,7 @@ beforeEach(() => {
     getTrack: async (id) => makeTrack({ id, title: id }),
     getBlob: async (id) => named(`cola-${id}`, 100),
     getCover: async () => null,
+    getOrigin: async () => undefined,
     loadState: async (): Promise<PlayerStateSnapshot | null> => null,
     saveState: async () => undefined,
   });

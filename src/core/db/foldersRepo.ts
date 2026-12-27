@@ -1,10 +1,33 @@
+import { liveQuery } from 'dexie';
 import { moveInArray } from '@/domain/collection';
-import { nextOrder, sortByOrder, type Folder } from '@/domain/folder';
+import { commonOrigin, nextOrder, sortByOrder, type Folder, type FolderOrigin } from '@/domain/folder';
+import type { Track } from '@/domain/track';
 import { createId } from '../id';
 import { createCollection, moveCollection, removePlaylists } from './collectionsRepo';
 import { db } from './database';
 
 export const listFolders = async (): Promise<Folder[]> => sortByOrder(await db.folders.toArray());
+
+/** Avisa ante cualquier cambio en carpetas o playlists, venga de donde venga. También una vez al empezar. */
+export function onPlaylistsChanged(listener: () => void): () => void {
+  const subscription = liveQuery(() => Promise.all([db.folders.toArray(), db.collections.toArray()])).subscribe({
+    next: () => listener(),
+    error: () => undefined,
+  });
+  return () => subscription.unsubscribe();
+}
+
+/**
+ * A qué carpeta suma una canción. Manda la playlist desde la que se puso. Sin
+ * ella, o si se borró, una canción con baile suma solo a su baile; una sin baile,
+ * a la carpeta donde está guardada, si es una sola.
+ */
+export async function getOrigin({ id, danceId }: Pick<Track, 'id' | 'danceId'>, playlistId?: string): Promise<FolderOrigin | undefined> {
+  const started = playlistId === undefined ? undefined : await db.collections.get(playlistId);
+  if (!started && danceId) return undefined;
+  const playlists = started ? [started] : await db.collections.where('trackIds').equals(id).toArray();
+  return commonOrigin(playlists, await db.folders.toArray());
+}
 
 export async function createFolder(name: string): Promise<string> {
   const now = Date.now();
