@@ -415,7 +415,7 @@ Justo después de un despliegue, Cloudflare puede servir el `sw.js` nuevo con el
 
 ## Conteo de uso (`core/usage`)
 
-Una PWA no tiene una tienda que cuente descargas. La app envía como mucho un registro anónimo por día a `functions/api/usage.ts`, que guarda en D1 una fila por instalación y día. Las métricas son una consulta (`metrics/queries.sql`).
+Una PWA no tiene una tienda que cuente descargas. La app envía como mucho un registro anónimo por día a `functions/api/usage.ts`, que guarda en D1 una fila por instalación y día. `functions/metricas.ts` los resume en `/metricas`, una página HTML hecha en el servidor, sin JavaScript. El service worker no la intercepta (`navigateFallbackDenylist`).
 
 | Alternativa | Por qué no |
 |---|---|
@@ -424,8 +424,8 @@ Una PWA no tiene una tienda que cuente descargas. La app envía como mucho un re
 
 - **El número está en `localStorage`, no en la base.** La copia de seguridad lleva los datos de la base: restaurarla en otro teléfono haría que dos instalaciones cuenten como una.
 - **Nada espera al conteo.** Si falla, no se avisa y se prueba al volver a la app.
-- **Solo en la dirección publicada.** En desarrollo y en las pruebas no hay aviso, interruptor ni envíos.
-- **No se envía nada antes de mostrar el aviso.** Al apagarlo se borra el número, y un envío en curso no lo recupera.
+- **Solo en la dirección publicada.** En desarrollo y en las pruebas no hay interruptor ni envíos.
+- **Sin aviso al abrir.** La 0.8.0 mostraba uno; se sacó en la 0.8.1. La explicación y el interruptor están en Ajustes. Al apagarlo se borra el número, y un envío en curso no lo recupera.
 - **Repetir no duplica.** La clave es número y día, y el día lo pone el servidor en UTC.
 
 ## Riesgos

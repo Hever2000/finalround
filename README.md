@@ -120,11 +120,11 @@ npx wrangler@4 pages deploy dist --project-name finalround --branch main
 
 El proyecto de Pages es de subida directa, y no se puede conectar después a un repositorio: habría que crear otro, con otra dirección, y la biblioteca de cada dispositivo no se muda. Por eso publica Actions y no Cloudflare.
 
-Es un sitio estático con una sola función, `functions/api/usage.ts`, que guarda el [conteo de uso](#métricas-de-uso). Wrangler la sube si se ejecuta desde la raíz del repositorio. Pages devuelve `index.html` en las rutas que no son archivos, porque no hay un `404.html` en la raíz. No agregues uno: rompería las rutas de la app. Las cabeceras de caché y seguridad están en `public/_headers`.
+Es un sitio estático con dos funciones, en `functions/`: una guarda el [conteo de uso](#métricas-de-uso) y la otra muestra el panel. Wrangler las sube si se ejecuta desde la raíz del repositorio. Pages devuelve `index.html` en las rutas que no son archivos, porque no hay un `404.html` en la raíz. No agregues uno: rompería las rutas de la app. Las cabeceras de caché y seguridad están en `public/_headers`.
 
 ### Métricas de uso
 
-La app publicada envía como mucho un registro por día y por instalación, y otro si ese día pasa del navegador a instalada: un número al azar, si está instalada, `ios`, `android` u `other`, y la versión. Avisa una vez y se apaga en **Ajustes → Uso anónimo**. No envía música, nombres ni entrenamientos, y no guarda la IP.
+La app publicada envía como mucho un registro por día y por instalación, y otro si ese día pasa del navegador a instalada: un número al azar, si está instalada, `ios`, `android` u `other`, y la versión. No muestra un aviso: se explica y se apaga en **Ajustes → Uso anónimo**. No envía música, nombres ni entrenamientos, y no guarda la IP.
 
 Para prepararlo, una sola vez y **antes** de publicar la versión 0.8.0, en el panel de Cloudflare:
 
@@ -134,17 +134,12 @@ Para prepararlo, una sola vez y **antes** de publicar la versión 0.8.0, en el p
 
 Si falta la conexión o la tabla, la app funciona igual, pero no cuenta y Actions termina con un error.
 
-Para ver los números, pegá `metrics/queries.sql` en la consola de D1:
+Los números se ven en https://finalround.pages.dev/metricas. La app no la enlaza y pide a los buscadores que no la muestren, pero **no es privada**: la puede abrir quien conozca la dirección. Solo muestra totales, nunca el número de una instalación.
 
-| Columna | Qué cuenta |
-|---|---|
-| `installs` | Instalaciones que se abrieron alguna vez como app |
-| `active_today`, `active_7`, `active_30` | Las que se abrieron como app instalada hoy, en los últimos 7 días y en los últimos 30 |
-| `returned_pct` | Porcentaje que volvió a abrirse como app instalada entre el día 7 y el 13. Vacío hasta que alguna cumpla 14 días |
-| `ios`, `android`, `other` | Instalaciones por sistema |
-| `browser_only` | Navegadores que nunca la abrieron instalada |
-
-Los días van de medianoche a medianoche en UTC.
+- **Instalaciones y activas:** las que se abrieron como app instalada. No cuentan a quien la usa solo desde el navegador.
+- **Volvieron:** porcentaje que volvió a abrirla entre el día 7 y el 13. Vacío hasta que alguna cumpla 14 días.
+- **Todo:** los totales desde el primer registro. Los gráficos van por día hasta los 90 días de datos y después por mes. **Siguen activas** es el porcentaje que se abrió en los últimos 30 días; vacío hasta que haya más de 30 días de datos.
+- Los días van de medianoche a medianoche en UTC.
 
 La app necesita HTTPS para instalarse y funcionar sin conexión.
 

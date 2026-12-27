@@ -125,3 +125,15 @@ jobs:
           done
           echo "::error::La app se publicó, pero el contador respondió: $estado. Con 503, falta conectar la base D1 con el nombre DB o crear la tabla (README, Métricas de uso)."
           exit 1
+      - name: Comprobar el panel de métricas
+        run: |
+          for intento in {1..6}; do
+            if curl -sS --fail --max-time 10 https://finalround.pages.dev/metricas | grep -q 'Métricas · FinalRound'; then
+              echo "El panel responde."
+              exit 0
+            fi
+            echo "Intento $intento: todavía no responde."
+            sleep 10
+          done
+          echo "::error::La app se publicó, pero /metricas no muestra el panel."
+          exit 1

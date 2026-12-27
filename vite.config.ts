@@ -58,7 +58,8 @@ export default defineConfig({
           }),
         ],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/\.txt$/],
+        // El panel de métricas lo responde el servidor.
+        navigateFallbackDenylist: [/\.txt$/, /^\/metricas\/?(\?|$)/],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: false,

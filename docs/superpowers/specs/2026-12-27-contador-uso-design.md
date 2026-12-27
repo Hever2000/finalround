@@ -2,6 +2,8 @@
 
 Aprobado el 2026-12-27.
 
+> **Cambios en la 0.8.1, pedidos por el dueño:** se sacó el aviso (los envíos empiezan al abrir la app) y se agregó un panel en `/metricas`, sin enlaces y sin clave. Reemplazan lo que dicen abajo «Aviso», «Envío» y «Fuera de alcance».
+
 ## Para qué
 
 Saber cuántas instalaciones tiene FinalRound y cuántas se siguen usando. Hoy no se mide nada, y al ser una PWA no hay una tienda que cuente descargas.
