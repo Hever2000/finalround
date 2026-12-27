@@ -1,12 +1,16 @@
-import type { Day, Summary, Version } from './queries';
+import type { Point, Summary, Totals, Version } from './queries';
 
-export const PERIODS = [7, 30, 90] as const;
+export const PERIODS = ['7', '30', '90', 'todo'] as const;
 export type Period = (typeof PERIODS)[number];
 
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 const number = (value: number) => value.toLocaleString('es-AR');
-const date = (day: string) => `${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
+/** `31 ene` para un día, `ene 2027` para un mes. */
+const date = (day: string) => {
+  const month = MONTHS[Number(day.slice(5, 7)) - 1];
+  return day.length > 7 ? `${Number(day.slice(8))} ${month}` : `${month} ${day.slice(0, 4)}`;
+};
 const escape = (text: string) => text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`);
 
 /** Tope del eje: par y redondo, para que la línea del medio también sea un entero. */
@@ -21,7 +25,19 @@ function tile(label: string, value: string, note: string): string {
   return `<div class="tile"><dt>${label}</dt><dd>${value}</dd><p>${note}</p></div>`;
 }
 
-function columns(title: string, days: Day[], valueOf: (day: Day) => number): string {
+/** Con pocas columnas, la fecha va debajo de la suya; con muchas, solo en las puntas y el medio. */
+function dates(points: Point[]): string {
+  const last = points.length - 1;
+  const label = (index: number) => (index === last && points[index]!.day.length > 7 ? 'hoy' : date(points[index]!.day));
+  if (points.length > 12) {
+    return `<div class="dates" aria-hidden="true">${[0, Math.floor(last / 2), last].map((index) => `<span>${label(index)}</span>`).join('')}</div>`;
+  }
+  const every = Math.ceil(points.length / 4);
+  const spans = points.map((_, index) => `<span>${(last - index) % every === 0 ? label(index) : ''}</span>`).join('');
+  return `<div class="dates each" aria-hidden="true">${spans}</div>`;
+}
+
+function columns(title: string, days: Point[], valueOf: (day: Point) => number): string {
   const top = axisTop(Math.max(...days.map(valueOf)));
   const slots = days
     .map((day) => {
@@ -29,11 +45,10 @@ function columns(title: string, days: Day[], valueOf: (day: Day) => number): str
       return `<div class="slot"><i style="height:${(value / top) * 100}%"></i><span class="tip">${date(day.day)}: <b>${number(value)}</b></span></div>`;
     })
     .join('');
-  const middle = days[Math.floor((days.length - 1) / 2)]!;
   return `<section class="card"><h2>${title}</h2>
 <div class="plot" aria-hidden="true"><div class="axis"><span>${number(top)}</span><span>${number(top / 2)}</span><span>0</span></div>
 <div class="area">${slots}</div></div>
-<div class="dates" aria-hidden="true"><span>${date(days[0]!.day)}</span><span>${date(middle.day)}</span><span>hoy</span></div></section>`;
+${dates(days)}</section>`;
 }
 
 function bars(title: string, rows: [string, number][]): string {
@@ -47,25 +62,55 @@ function bars(title: string, rows: [string, number][]): string {
   return `<section class="card"><h2>${title}</h2>${items ? `<ul>${items}</ul>` : '<p>Todavía no hay datos.</p>'}</section>`;
 }
 
-export function renderPage({ summary, days, versions, period }: { summary: Summary; days: Day[]; versions: Version[]; period: Period }): string {
+interface Metrics {
+  summary: Summary;
+  /** Solo en "Todo". */
+  totals?: Totals;
+  points: Point[];
+  versions: Version[];
+  period: Period;
+}
+
+function recentTiles(summary: Summary): string {
+  return [
+    tile('Instalaciones', number(summary.installs), 'Desde la versión 0.8.0'),
+    tile('Activas hoy', number(summary.active_today), 'El día todavía no terminó'),
+    tile('Activas en 7 días', number(summary.active_7), `${number(summary.active_30)} en 30 días`),
+    summary.returned_pct === null
+      ? tile('Volvieron', '—', 'Desde que alguna cumpla 14 días')
+      : tile('Volvieron', `${summary.returned_pct} %`, 'Entre el día 7 y el 13'),
+  ].join('');
+}
+
+function totalTiles({ installs, active_30 }: Summary, { first_day, age, use_days }: Totals): string {
+  const average = installs ? (use_days / installs).toLocaleString('es-AR', { maximumFractionDigits: 1 }) : '—';
+  return [
+    tile('Instalaciones', number(installs), first_day ? `Desde el ${date(first_day)} ${first_day.slice(0, 4)}` : 'Todavía no hay datos'),
+    tile('Días de uso', number(use_days), 'Sumando todas las instalaciones'),
+    tile('Días por instalación', average, 'Días en que se abrió, en promedio'),
+    // En los primeros 30 días daría siempre 100 %.
+    (age ?? 0) < 30
+      ? tile('Siguen activas', '—', 'Desde que haya más de 30 días de datos')
+      : tile('Siguen activas', `${Math.round((active_30 / installs) * 100)} %`, `${number(active_30)} en los últimos 30 días`),
+  ].join('');
+}
+
+export function renderPage({ summary, totals, points, versions, period }: Metrics): string {
+  const unit = points[0]!.day.length > 7 ? 'día' : 'mes';
   const periods = PERIODS.map(
-    (option) => `<a href="?dias=${option}"${option === period ? ' aria-current="page"' : ''}>${option} días</a>`,
+    (option) => `<a href="?dias=${option}"${option === period ? ' aria-current="page"' : ''}>${option === 'todo' ? 'Todo' : `${option} días`}</a>`,
   ).join('');
-  const table = days
+  const table = points
     .toReversed()
     .map(({ day, active, new_installs }) => `<tr data-day><td>${date(day)}</td><td>${number(active)}</td><td>${number(new_installs)}</td></tr>`)
     .join('');
-  const returned =
-    summary.returned_pct === null
-      ? tile('Volvieron', '—', 'Desde que alguna cumpla 14 días')
-      : tile('Volvieron', `${summary.returned_pct} %`, 'Entre el día 7 y el 13');
   return `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>Métricas · FinalRound</title><style>${STYLE}</style></head>
 <body><main><header><h1>Métricas</h1><nav aria-label="Período de los gráficos">${periods}</nav></header>
-<dl>${tile('Instalaciones', number(summary.installs), 'Desde la versión 0.8.0')}${tile('Activas hoy', number(summary.active_today), 'El día todavía no terminó')}${tile('Activas en 7 días', number(summary.active_7), `${number(summary.active_30)} en 30 días`)}${returned}</dl>
-${columns('Activas por día', days, (day) => day.active)}
-${columns('Instalaciones nuevas por día', days, (day) => day.new_installs)}
+<dl>${totals ? totalTiles(summary, totals) : recentTiles(summary)}</dl>
+${columns(`Activas por ${unit}`, points, (day) => day.active)}
+${columns(`Instalaciones nuevas por ${unit}`, points, (day) => day.new_installs)}
 <div class="pair">${bars('Por sistema', [
     ['iPhone y iPad', summary.ios],
     ['Android', summary.android],
@@ -74,7 +119,7 @@ ${columns('Instalaciones nuevas por día', days, (day) => day.new_installs)}
     'Última versión usada',
     versions.map(({ version, installs }) => [version, installs]),
   )}</div>
-<details class="card"><summary>Ver los días en una tabla</summary><table><thead><tr><th>Día</th><th>Activas</th><th>Nuevas</th></tr></thead><tbody>${table}</tbody></table></details>
+<details class="card"><summary>Ver los ${unit === 'día' ? 'días' : 'meses'} en una tabla</summary><table><thead><tr><th>${unit === 'día' ? 'Día' : 'Mes'}</th><th>Activas</th><th>Nuevas</th></tr></thead><tbody>${table}</tbody></table></details>
 <footer>Cuenta instalaciones, no personas. Además, ${number(summary.browser_only)} ${summary.browser_only === 1 ? 'navegador la usó' : 'navegadores la usaron'} sin instalarla. Los días cambian a las 00:00 UTC (21:00 en Argentina).</footer>
 </main></body></html>`;
 }
@@ -92,7 +137,7 @@ header{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content
 h1,h2{font-family:Sofia,Golos,sans-serif;line-height:1.1}
 h1{font-size:2.25rem;font-weight:800}
 h2{font-size:1.25rem;font-weight:700;margin-bottom:1rem}
-nav{display:flex;gap:.25rem}
+nav{display:flex;flex-wrap:wrap;gap:.25rem}
 nav a{display:grid;place-items:center;min-height:2.75rem;padding:0 .9rem;border-radius:.375rem;color:var(--text);text-decoration:none;font-weight:600;font-size:.9375rem}
 nav a[aria-current]{background:var(--action);color:var(--on)}
 dl{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr))}
@@ -110,6 +155,7 @@ dd{font-size:2rem;font-weight:700;line-height:1.3}
 .slot:nth-child(-n+4) .tip,.slot:first-child .tip{left:0;transform:none}
 .slot:nth-last-child(-n+4) .tip{left:auto;right:0;transform:none}
 .dates{display:flex;justify-content:space-between;margin:.4rem 0 0 2rem}
+.each span{flex:1;min-width:0;display:flex;justify-content:center;white-space:nowrap}
 .pair{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr))}
 ul{list-style:none;padding:0;display:grid;gap:.75rem}
 li{display:grid;grid-template-columns:7rem 1fr auto;gap:.75rem;align-items:center;font-size:.9375rem}

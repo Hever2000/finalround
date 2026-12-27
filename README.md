@@ -138,6 +138,7 @@ Los números se ven en https://finalround.pages.dev/metricas. La app no la enlaz
 
 - **Instalaciones y activas:** las que se abrieron como app instalada. No cuentan a quien la usa solo desde el navegador.
 - **Volvieron:** porcentaje que volvió a abrirla entre el día 7 y el 13. Vacío hasta que alguna cumpla 14 días.
+- **Todo:** los totales desde el primer registro. Los gráficos van por día hasta los 90 días de datos y después por mes. **Siguen activas** es el porcentaje que se abrió en los últimos 30 días; vacío hasta que haya más de 30 días de datos.
 - Los días van de medianoche a medianoche en UTC.
 
 La app necesita HTTPS para instalarse y funcionar sin conexión.

@@ -1,5 +1,16 @@
 import { PERIODS, renderPage } from './_metrics/page';
-import { SERIES, SUMMARY, VERSIONS, type Day, type MetricsDatabase, type Summary, type Version } from './_metrics/queries';
+import {
+  MONTHS,
+  SERIES,
+  SUMMARY,
+  TOTALS,
+  VERSIONS,
+  type MetricsDatabase,
+  type Point,
+  type Summary,
+  type Totals,
+  type Version,
+} from './_metrics/queries';
 
 /**
  * Panel de uso: `GET /metricas`. No está enlazado desde la app ni aparece en
@@ -27,16 +38,19 @@ const unavailable = (message: string) =>
 export async function onRequestGet({ request, env }: Context): Promise<Response> {
   const { DB } = env;
   if (!DB) return unavailable('Falta conectar la base.');
-  const asked = Number(new URL(request.url).searchParams.get('dias'));
-  const period = PERIODS.find((days) => days === asked) ?? 30;
+  const asked = new URL(request.url).searchParams.get('dias');
+  const period = PERIODS.find((option) => option === asked) ?? '30';
   const rows = async <Row>(sql: string, ...values: string[]) => (await DB.prepare(sql).bind(...values).all<Row>()).results;
   try {
-    const [summary, days, versions] = await Promise.all([
+    const [summary, versions, totals] = await Promise.all([
       rows<Summary>(SUMMARY),
-      rows<Day>(SERIES, `-${period - 1} days`),
       rows<Version>(VERSIONS),
+      period === 'todo' ? rows<Totals>(TOTALS) : [],
     ]);
-    const html = renderPage({ summary: summary[0]!, days, versions, period });
+    // "Todo" va por día mientras las columnas se distingan; después, por mes.
+    const back = period === 'todo' ? Math.max(totals[0]!.age ?? 0, 6) : Number(period) - 1;
+    const points = back < 90 ? await rows<Point>(SERIES, `-${back} days`) : await rows<Point>(MONTHS);
+    const html = renderPage({ summary: summary[0]!, totals: totals[0], points, versions, period });
     return new Response(html, { headers: { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8' } });
   } catch {
     return unavailable('La base no responde. Probá en unos minutos.');

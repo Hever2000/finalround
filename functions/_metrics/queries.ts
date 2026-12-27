@@ -20,7 +20,15 @@ export interface Summary {
   browser_only: number;
 }
 
-export interface Day {
+/** Lo que se registró desde el primer día. `first_day` y `age` son `null` sin datos. */
+export interface Totals {
+  first_day: string | null;
+  age: number | null;
+  use_days: number;
+}
+
+/** Una columna de los gráficos: un día (`2027-01-31`) o un mes (`2027-01`). */
+export interface Point {
   day: string;
   active: number;
   new_installs: number;
@@ -80,6 +88,33 @@ FROM days
 LEFT JOIN active ON active.day = days.day
 LEFT JOIN fresh ON fresh.day = days.day
 ORDER BY days.day`;
+
+/** `use_days`: un día por cada instalación que se abrió ese día. */
+export const TOTALS = `
+SELECT
+  min(day) AS first_day,
+  CAST(julianday(date('now')) - julianday(min(day)) AS INTEGER) AS age,
+  count(*) AS use_days
+FROM usage
+WHERE installed = 1`;
+
+/** Una fila por mes desde el primer registro. Cada instalación cuenta una vez por mes. */
+export const MONTHS = `
+WITH RECURSIVE months(first) AS (
+  SELECT date(min(day), 'start of month') FROM usage WHERE installed = 1
+  UNION ALL
+  SELECT date(first, '+1 month') FROM months WHERE first < date('now', 'start of month')
+),
+active AS (
+  SELECT substr(day, 1, 7) AS month, count(DISTINCT id) AS total FROM usage WHERE installed = 1 GROUP BY month
+),
+firsts AS (SELECT substr(min(day), 1, 7) AS month FROM usage WHERE installed = 1 GROUP BY id),
+fresh AS (SELECT month, count(*) AS total FROM firsts GROUP BY month)
+SELECT substr(first, 1, 7) AS day, coalesce(active.total, 0) AS active, coalesce(fresh.total, 0) AS new_installs
+FROM months
+LEFT JOIN active ON active.month = substr(first, 1, 7)
+LEFT JOIN fresh ON fresh.month = substr(first, 1, 7)
+ORDER BY first`;
 
 /** Con un solo `max`, SQLite toma las demás columnas de esa misma fila. */
 export const VERSIONS = `
