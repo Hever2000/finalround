@@ -1,6 +1,6 @@
 # FinalRound
 
-PWA para entrenar Ballroom (Latin y Standard): tu música ordenada por baile, en tu dispositivo y sin conexión. No usa servidores ni cuentas, y no sube archivos.
+PWA para entrenar Ballroom (Latin y Standard): tu música ordenada por baile, en tu dispositivo y sin conexión. No usa cuentas ni sube archivos. Lo único que envía es un [conteo anónimo de uso](#métricas-de-uso), que se puede apagar.
 
 Disponible en español, inglés y ruso. Incluye biblioteca, reproductor, simulador de finales y analizador de BPM. **Todavía no se probó en un iPhone ni en un Android reales.**
 
@@ -120,7 +120,31 @@ npx wrangler@4 pages deploy dist --project-name finalround --branch main
 
 El proyecto de Pages es de subida directa, y no se puede conectar después a un repositorio: habría que crear otro, con otra dirección, y la biblioteca de cada dispositivo no se muda. Por eso publica Actions y no Cloudflare.
 
-Es un sitio estático, sin Functions. Pages devuelve `index.html` en las rutas que no son archivos, porque no hay un `404.html` en la raíz. No agregues uno: rompería las rutas de la app. Las cabeceras de caché y seguridad están en `public/_headers`.
+Es un sitio estático con una sola función, `functions/api/usage.ts`, que guarda el [conteo de uso](#métricas-de-uso). Wrangler la sube si se ejecuta desde la raíz del repositorio. Pages devuelve `index.html` en las rutas que no son archivos, porque no hay un `404.html` en la raíz. No agregues uno: rompería las rutas de la app. Las cabeceras de caché y seguridad están en `public/_headers`.
+
+### Métricas de uso
+
+La app publicada envía como mucho un registro por día y por instalación, y otro si ese día pasa del navegador a instalada: un número al azar, si está instalada, `ios`, `android` u `other`, y la versión. Avisa una vez y se apaga en **Ajustes → Uso anónimo**. No envía música, nombres ni entrenamientos, y no guarda la IP.
+
+Para prepararlo, una sola vez y **antes** de publicar la versión 0.8.0, en el panel de Cloudflare:
+
+1. En D1, crear la base `finalround-uso`.
+2. En la consola de esa base, ejecutar `metrics/schema.sql`.
+3. En Workers & Pages → `finalround` → Settings → Bindings → Add → D1 database: nombre `DB`, base `finalround-uso`, en Production. Se aplica en la publicación siguiente.
+
+Si falta la conexión, la app funciona igual, pero no cuenta y Actions termina con un error.
+
+Para ver los números, pegá `metrics/queries.sql` en la consola de D1:
+
+| Columna | Qué cuenta |
+|---|---|
+| `installs` | Instalaciones que se abrieron alguna vez como app |
+| `active_today`, `active_7`, `active_30` | Las que se usaron hoy, en los últimos 7 días y en los últimos 30 |
+| `returned_pct` | Porcentaje que volvió entre el día 7 y el 13. Vacío hasta que alguna cumpla 14 días |
+| `ios`, `android`, `other` | Instalaciones por sistema |
+| `browser_only` | Navegadores que nunca la abrieron instalada |
+
+Los días van de medianoche a medianoche en UTC.
 
 La app necesita HTTPS para instalarse y funcionar sin conexión.
 
