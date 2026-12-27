@@ -2,7 +2,7 @@ import type { Collection, LegacyCollection } from './collection';
 import { DANCES } from './dances';
 import { upgradeCollections, type Folder } from './folder';
 import { HIGHLIGHT_NUMBERS } from './highlights';
-import type { HomeLayout } from './home';
+import { parseHomeItem, type HomeLayout } from './home';
 import { withHighlights, type SavedRoutine } from './routine';
 import { LANGUAGES, type Settings } from './settings';
 import { withHighlight, type SavedSimulation } from './simulation';
@@ -84,11 +84,8 @@ const areCollections = (rows: unknown, folders: unknown): boolean => {
 const isImage = (value: unknown): boolean =>
   isRow(value) && isText(value.file) && isText(value.mime) && value.mime.startsWith('image/');
 
-const isHomeItem = (item: string): boolean =>
-  item.startsWith('playlist:') || (item.startsWith('dance:') && isDance(item.slice('dance:'.length)));
-
 const isHomeLayout = (value: unknown): boolean =>
-  value === null || (Array.isArray(value) && value.every((item) => isText(item) && isHomeItem(item)));
+  value === null || (Array.isArray(value) && value.every((item) => parseHomeItem(item) !== null));
 
 const isSetup = (value: unknown): boolean =>
   isRow(value) &&

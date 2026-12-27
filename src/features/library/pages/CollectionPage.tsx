@@ -4,11 +4,12 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { addToCollection, deleteCollection, reorderCollection } from '@/core/db';
 import type { Collection } from '@/domain/collection';
 import type { Folder } from '@/domain/folder';
+import { hideItem, playlistItem, showItem } from '@/domain/home';
 import { tracksOfCollection } from '@/domain/library';
 import { PlaylistArtwork } from '@/features/artwork';
 import { useBackTo } from '@/ui/backTo';
 import { IconButton } from '@/ui/Button';
-import { EditIcon, FolderIcon, ImportIcon, MoreIcon, PlusIcon, TrashIcon } from '@/ui/icons';
+import { EditIcon, FolderIcon, HomeIcon, ImportIcon, MoreIcon, PlusIcon, TrashIcon } from '@/ui/icons';
 import { EmptyState, PageHeader } from '@/ui/Page';
 import { ConfirmSheet, Sheet, SheetAction } from '@/ui/Sheet';
 import { showToast } from '@/ui/toast';
@@ -19,6 +20,7 @@ import { AddTracksSheet } from '../sheets/AddTracksSheet';
 import { EditPlaylistSheet } from '../sheets/EditPlaylistSheet';
 import { MovePlaylistSheet } from '../sheets/MovePlaylistSheet';
 import { useFolderName } from '../useFolderName';
+import { useEditHome, useHomeLayout } from '../useHomeLayout';
 import { useLibrary } from '../useLibrary';
 
 export function CollectionPage() {
@@ -97,6 +99,16 @@ function CollectionOptions({ collection, folders, onClose }: CollectionOptionsPr
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [view, setView] = useState<'menu' | 'edit' | 'move' | 'delete'>('menu');
+  const home = useHomeLayout();
+  const editHome = useEditHome();
+  const onHome = home?.layout.includes(playlistItem(collection.id));
+  const toggleHome = async () => {
+    onClose();
+    const item = playlistItem(collection.id);
+    if (await editHome((layout) => (onHome ? hideItem(layout, item) : showItem(layout, item)))) {
+      showToast(t(onHome ? 'playlist.hiddenFromHome' : 'playlist.shownOnHome'));
+    }
+  };
 
   if (view === 'edit') return <EditPlaylistSheet playlist={collection} onClose={onClose} />;
   if (view === 'move') return <MovePlaylistSheet playlist={collection} folders={folders} onClose={onClose} />;
@@ -137,6 +149,11 @@ function CollectionOptions({ collection, folders, onClose }: CollectionOptionsPr
       <SheetAction icon={<FolderIcon />} onClick={() => setView('move')}>
         {t('playlist.move')}
       </SheetAction>
+      {home && (
+        <SheetAction icon={<HomeIcon />} onClick={() => void toggleHome()}>
+          {t(onHome ? 'playlist.hideFromHome' : 'playlist.showOnHome')}
+        </SheetAction>
+      )}
       <SheetAction danger icon={<TrashIcon />} onClick={() => setView('delete')}>
         {t('playlist.delete')}
       </SheetAction>

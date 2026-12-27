@@ -4,6 +4,7 @@ export * from './collectionsRepo';
 export * from './coversRepo';
 export * from './foldersRepo';
 export * from './highlightsRepo';
+export * from './homeRepo';
 export * from './playlistCoversRepo';
 export * from './profileRepo';
 export * from './routinesRepo';

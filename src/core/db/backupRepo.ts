@@ -1,6 +1,7 @@
 import type { EntityTable, IDType } from 'dexie';
 import { fillMissing, replaceIds, type LibraryData } from '@/domain/backup';
 import { nextOrder } from '@/domain/folder';
+import { readLayout } from '@/domain/home';
 import type { Profile } from '@/domain/profile';
 import { db, type PlaylistCoverRow } from './database';
 
@@ -17,7 +18,7 @@ export function readLibrary(): Promise<LibraryData & { profile: Profile | null; 
     return {
       tracks, folders, collections, covers, simulations, routines, workouts,
       settings: app?.key === 'app' ? app.value : null,
-      homeLayout: home?.key === 'homeLayout' ? home.value : null,
+      homeLayout: readLayout(home?.value, collections.map(({ id }) => id)),
       profile: profile?.key === 'profile' ? profile.value : null,
     };
   });

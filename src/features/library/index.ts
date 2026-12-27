@@ -9,5 +9,6 @@ export { AllTracksPage, DancePage, FavoritesPage, UnclassifiedPage } from './pag
 export { AddTracksSheet } from './sheets/AddTracksSheet';
 export { PickTrackSheet } from './sheets/PickTrackSheet';
 export { ImportSheet } from './sheets/ImportSheet';
+export { useEditHome, useHomeLayout, type HomeChoice } from './useHomeLayout';
 export { useFolderName } from './useFolderName';
 export { useLibrary, type Library } from './useLibrary';
