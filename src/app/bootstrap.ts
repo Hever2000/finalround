@@ -6,6 +6,7 @@ import { initI18n } from '@/core/i18n';
 import { practice } from '@/core/practice';
 import { clearAbandonedRenders } from '@/core/render';
 import { listenForInstall, registerServiceWorker } from '@/core/pwa';
+import { startUsage } from '@/core/usage';
 import { player } from '@/features/player';
 import { initProfile } from '@/features/profile';
 import { activeLanguage, initSettings, reloadSettings } from '@/features/settings';
@@ -46,6 +47,7 @@ export async function bootstrap(): Promise<boolean> {
     onPlaylistsChanged(() => void player.refreshOrigins());
     scanCovers();
     scanHighlights();
+    startUsage();
   }
   // Al ocultarse, iOS puede cerrar la app sin más avisos.
   document.addEventListener('visibilitychange', () => {
