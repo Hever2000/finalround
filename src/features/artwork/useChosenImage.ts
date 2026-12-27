@@ -15,7 +15,14 @@ export function useChosenImage(initial: Picture) {
     if (preview.current) URL.revokeObjectURL(preview.current);
     preview.current = url;
   }, []);
-  useEffect(() => () => replacePreview(null), [replacePreview]);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      replacePreview(null);
+    };
+  }, [replacePreview]);
 
   /** Para el `onChange` del campo. `false`: el archivo no es una imagen. */
   const choose = async (event: ChangeEvent<HTMLInputElement>): Promise<boolean> => {
@@ -26,6 +33,8 @@ export function useChosenImage(initial: Picture) {
     setOpening(true);
     try {
       const image = await squareImage(file);
+      // Se cerró mientras se leía: ya no habría quién libere la vista previa.
+      if (!mounted.current) return true;
       const url = URL.createObjectURL(image);
       replacePreview(url);
       setPicture({ image, url });

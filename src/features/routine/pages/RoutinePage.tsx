@@ -30,7 +30,7 @@ import { PlaylistSongs } from '../components/PlaylistSongs';
 import { ProblemList } from '../components/ProblemList';
 import { ShareEqually, SpareTime } from '../components/SpareTime';
 import { WarmupFields } from '../components/WarmupFields';
-import { linkRoutine, updateRoutine } from '../draftStore';
+import { saveDraft, updateRoutine } from '../draftStore';
 import { routine, useRoutineActive } from '../routine';
 import { useBlockName } from '../useBlockName';
 import { useEditedRoutine, type EditedRoutine } from '../useEditedRoutine';
@@ -200,11 +200,11 @@ function StartPanel({ edited }: { edited: EditedRoutine }) {
   );
 }
 
-function SavePanel({ edited: { plan, saved, unsaved } }: { edited: EditedRoutine }) {
+function SavePanel({ edited: { library, saved, unsaved } }: { edited: EditedRoutine }) {
   const { t } = useTranslation();
   const [naming, setNaming] = useState(false);
   const update = (id: string) => {
-    overwriteRoutine(id, plan)
+    saveDraft(library, (plan) => overwriteRoutine(id, plan).then(() => id))
       .then(() => showToast(t('routine.updated')))
       .catch(() => showToast(t('track.saveFailed')));
   };
@@ -222,7 +222,7 @@ function SavePanel({ edited: { plan, saved, unsaved } }: { edited: EditedRoutine
         <NameSheet
           title={t(saved ? 'routine.saveAsNew' : 'routine.save')}
           submitLabel={t('common.save')}
-          onSubmit={async (name) => linkRoutine(await saveNewRoutine(name, plan))}
+          onSubmit={(name) => saveDraft(library, (plan) => saveNewRoutine(name, plan))}
           onClose={() => setNaming(false)}
         />
       )}

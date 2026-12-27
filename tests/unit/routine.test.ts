@@ -4,7 +4,7 @@ import type { DanceId } from '@/domain/dances';
 import type { Folder, PlaylistOrigin } from '@/domain/folder';
 import {
   MAX_FINALS, MIN_DANCE_SEC, addFinal, blockSeconds, completeFinals, countFinals, createRoutine, danceLimits, finalPlaces, isSameFinal, isSamePlan, isUnconfigured, moveBlock, pickFinalSong, redistribute, refit, removeBlock, replaceFinal,
-  routineBalance, routineProblems, setBlockDuration, setFinals, setTotal, setPlaylistSongs, setWarmup, toggleDance, togglePlaylist, withPlaylistSongs, type DanceBlock, type RoutinePlan,
+  routineBalance, routineProblems, setBlockDuration, setFinals, setTotal, setPlaylistSongs, setWarmup, toggleDance, planToSave, togglePlaylist, withPlaylistSongs, type DanceBlock, type RoutinePlan,
 } from '@/domain/routine';
 import { carryOver, firstItemOf, otherSong, songsFor, nextBlockItem, planRun, planUpcoming, replaceUpcoming, routinePosition, type RoutineRun } from '@/domain/routineRun';
 import { applyDurationToAll, createSetup, setupSeconds, type SimulationSetup } from '@/domain/simulation';
@@ -424,7 +424,7 @@ describe('playlists propias', () => {
   it('una carpeta que se llama Tango no trae las canciones del baile Tango', () => {
     const plan = build(milongas, dance('tango'));
     expect(songsFor(plan.blocks[0], tracks).map(({ id }) => id)).toEqual(['m1', 'm2', 'm3']);
-    expect(songsFor(plan.blocks[1], tracks).map(({ id }) => id)).toEqual(['t', 'f-tango'].filter((id) => tracks.some((track) => track.id === id)));
+    expect(songsFor(plan.blocks[1], tracks).map(({ id }) => id)).toEqual(['t']);
   });
 
   it('entera sigue a la playlist; con canciones elegidas, no se suman las nuevas', () => {
@@ -450,6 +450,15 @@ describe('playlists propias', () => {
     expect(routineProblems(gone, tracks)).toEqual(problem);
     expect(routineProblems(withPlaylistSongs(build(milongas), folders, [list('m', 'f', 'Milongas', [])]), tracks)).toEqual(problem);
     expect(routineProblems(setPlaylistSongs(build(milongas), 'playlist-m', { whole: false, trackIds: [] }), tracks)).toEqual(problem);
+  });
+
+  it('al guardar, una playlist que se borró conserva las canciones elegidas; las demás se ponen al día', () => {
+    const chosen = setPlaylistSongs(build(milongas), 'playlist-m', { whole: false, trackIds: ['m1', 'm3'] });
+    const saved = planToSave(chosen, folders, []);
+    expect(block(saved)).toMatchObject({ origin, trackIds: ['m1', 'm3'] });
+    // Vuelve con una copia de seguridad: suenan las mismas.
+    expect(block(withPlaylistSongs(saved, folders, [list('m', 'f', 'Milongas', ['m1', 'm2', 'm3'])]))).toMatchObject({ trackIds: ['m1', 'm3'] });
+    expect(block(planToSave(chosen, folders, [list('m', 'g', 'Salón', ['m3'])]))).toMatchObject({ origin: { playlist: { name: 'Salón' } }, trackIds: ['m3'] });
   });
 
   it('cambiar una playlist no es editar la rutina guardada', () => {

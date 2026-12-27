@@ -854,3 +854,76 @@ test('las playlists entran en 320 px, en los tres idiomas y los dos temas', asyn
     if (process.env.ROUTINE_SHOTS) await page.screenshot({ path: `${process.env.ROUTINE_SHOTS}/rutina-${language}-${theme}.png`, animations: 'disabled', fullPage: true });
   }
 });
+
+/** Una carpeta «Bachata» con la playlist «Básicos», y una rutina de 15 minutos solo con ella, ya sonando. */
+async function runPlaylist(page: Page, seconds: number) {
+  await page.goto('/library');
+  await newFolder(page, 'Bachata');
+  await newPlaylist(page, 'Bachata', 'Básicos');
+  await button(page, 'Importar').click();
+  await page.getByLabel('Playlist', { exact: true }).selectOption({ label: 'Básicos' });
+  await importFiles(page, [wav('Obsesión.wav', seconds, 300), wav('Propuesta.wav', seconds, 400)]);
+  await closeSummary(page);
+  await newRoutine(page);
+  await setTotal(page, 15);
+  await page.getByRole('button', { name: 'Básicos: 2 canciones' }).click();
+  await button(page, 'Generar rutina').click();
+  await startRoutine(page);
+  await expect(heading(page)).toHaveText('Básicos');
+  await expectAdvancing(page);
+}
+
+/** El único grupo del día es la carpeta, con todo el tiempo en la playlist. */
+async function expectOnlyFolder(page: Page, time: RegExp) {
+  await page.goto('/training/stats');
+  const split = page.getByTestId('day-detail').getByRole('list', { name: 'Reparto del tiempo' });
+  await expect(split.locator(':scope > li')).toHaveText([/^Bachata/]);
+  await expect(split).toContainText('100');
+  await split.locator('summary').click();
+  const playlists = split.getByRole('list', { name: 'Bachata' }).getByRole('listitem');
+  await expect(playlists).toHaveText([/^Básicos/]);
+  await expect(playlists).toContainText(time);
+}
+
+test('una rutina solo con una playlist suena de principio a fin, y todo el tiempo es de su carpeta', async ({ page }) => {
+  await runPlaylist(page, 300);
+  await expect(page.getByText('Es la última actividad')).toBeVisible();
+  for (let song = 0; song < 2; song += 1) {
+    await letItEnd(page);
+    await expect(heading(page)).toHaveText('Básicos');
+    await expectAdvancing(page);
+  }
+  await nearEnd(page);
+  await expect(heading(page)).toHaveText('Rutina completa', { timeout: 10_000 });
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveText([/Bachata.*Básicos.*1[45]:\d\d/]);
+  await expectOnlyFolder(page, /1[45] min/);
+});
+
+test('borrar la playlist mientras suena no corta la rutina ni pierde el tiempo', async ({ page }) => {
+  await runPlaylist(page, 120);
+  await passTime(page, 30);
+  await page.getByRole('link', { name: 'Mi música' }).click();
+  await page.getByRole('link', { name: /^Básicos/ }).click();
+  await button(page, 'Opciones de la lista').click();
+  await button(page, 'Eliminar playlist').click();
+  await dialog(page).getByRole('button', { name: 'Eliminar' }).click();
+  await expect(page).not.toHaveURL(/collection/);
+
+  const bar = page.getByRole('region', { name: 'Rutina en curso' });
+  await expect(bar).toContainText('Básicos');
+  // Sigue con lo que tenía al empezar, también al pasar de canción y al pedir otra.
+  await letItEnd(page);
+  await expectAdvancing(page);
+  await bar.getByRole('link').click();
+  const before = await source(page);
+  await button(page, 'Otra al azar').click();
+  await expect.poll(() => source(page)).not.toBe(before);
+  await expectAdvancing(page);
+  await passTime(page, 20);
+  await expectAdvancing(page);
+  await button(page, 'Terminar entrenamiento').click();
+  await dialog(page).getByRole('button', { name: 'Terminar entrenamiento' }).click();
+  await expect(heading(page)).toHaveText('Entrenamiento terminado');
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveText([/Bachata.*Básicos.*2:[2-4]\d/]);
+  await expectOnlyFolder(page, /2 min/);
+});

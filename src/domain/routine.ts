@@ -225,6 +225,18 @@ export function withPlaylistSongs(plan: RoutinePlan, folders: readonly Folder[],
   return { ...plan, blocks };
 }
 
+/**
+ * Lo que se guarda de una rutina, con las playlists al día. La que no existe queda como
+ * estaba: si vuelve con una copia de seguridad, siguen elegidas las mismas canciones.
+ */
+export function planToSave(plan: RoutinePlan, folders: readonly Folder[], collections: readonly Collection[]): RoutinePlan {
+  const current = withPlaylistSongs(plan, folders, collections);
+  const blocks = current.blocks.map((block, index) =>
+    block.kind === 'playlist' && !originOf(block.origin.playlist.id, folders, collections) ? plan.blocks[index]! : block,
+  );
+  return { ...current, blocks };
+}
+
 /** Lo agrega al principio o, si ya estaba, lo cambia en su lugar. `null` lo quita. */
 export function setWarmup(
   plan: RoutinePlan,
