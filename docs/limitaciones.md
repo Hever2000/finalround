@@ -58,6 +58,7 @@ Estado de cada afirmación:
 - **Recargar o cerrar la app durante una rutina la corta** y no se puede retomar. Lo entrenado hasta ese momento queda en las estadísticas; si el cierre fue forzado, se pueden perder los últimos 15 segundos.
 - **Las estadísticas empiezan con la versión 0.4.0.** De antes solo están los entrenamientos completos, sin canciones, y su tiempo incluye los descansos de las finales.
 - **El tiempo por carpeta empieza con la versión 0.7.0.** Lo practicado antes sigue en el total y en cada baile, pero no se puede asignar a una carpeta: ese dato no se guardaba.
+- **El conteo de uso cuenta instalaciones, no personas.** Borrar los datos del navegador crea un número nuevo, y quien use la app siempre sin conexión no aparece. Las que ya existían figuran como nuevas desde la versión 0.8.0. La dirección es pública: alguien podría inflar los números.
 - **El micrófono se detiene al salir de la app o apagar la pantalla.** Es una decisión: nunca escucha en segundo plano.
 - **El micrófono necesita HTTPS** y un permiso del navegador. Si se bloqueó, la app no puede volver a pedirlo: hay que cambiarlo en los ajustes del sitio.
 

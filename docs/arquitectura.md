@@ -1,6 +1,6 @@
 # Arquitectura
 
-FinalRound es una PWA estática y local-first. No hay backend, cuentas ni servicios externos: la música y los datos viven en IndexedDB, en el dispositivo.
+FinalRound es una PWA estática y local-first. No hay cuentas ni servicios externos: la música y los datos viven en IndexedDB, en el dispositivo. Lo único que sale es un [conteo anónimo de uso](#conteo-de-uso-coreusage), y nada depende de él.
 
 Antecedentes: [investigación de audio e iOS](investigacion-audio.md) y [reglamentos de tempo](reglamentos.md). Ver también las [limitaciones](limitaciones.md) y las [pruebas en teléfonos](pruebas-dispositivos.md).
 
@@ -28,7 +28,7 @@ src/
   app/        arranque, rutas, navegación. Conecta los módulos entre sí.
   features/   home, library, player, simulator, routine, stats, bpm, settings, profile, artwork
   ui/         componentes compartidos, sin datos
-  core/       db, audio, practice, bpm, covers, render, import, backup, storage, i18n, pwa. Sin interfaz.
+  core/       db, audio, practice, bpm, covers, render, import, backup, storage, i18n, pwa, usage. Sin interfaz.
   domain/     tipos y lógica pura: bailes, cola, simulación, rutinas, práctica, tempo, reglamentos
 ```
 
@@ -91,7 +91,7 @@ Un ZIP sin comprimir con `finalround.json` (los datos), `musica/` y la foto del 
 | Solo los datos, sin audio | Obliga a conservar los archivos originales |
 | JSON con el audio en base64 | Pesa un tercio más y hay que tenerlo entero en memoria |
 | Una biblioteca de ZIP | Sin compresión, el formato son unas 100 líneas (`zip.ts`) |
-| Sincronizar con un servidor | Necesita cuentas y rompe la idea de que nada sale del dispositivo |
+| Sincronizar con un servidor | Necesita cuentas y rompe la idea de que la música y los datos no salen del dispositivo |
 
 - **Memoria.** El archivo es un `Blob` hecho de referencias a los audios de la base. Solo se lee de a 1 MB, para la suma de control (CRC-32), que al restaurar detecta canciones dañadas.
 - **Partes en iPhone.** `navigator.share` no sigue esa regla: WebKit lee entero en memoria cada archivo, y lo copia (`ShareDataReader.cpp`). Con 600 MB el panel no se abría. Por eso `partBytes` divide la música en ZIP de unos 100 MB. Cada parte lleva todos los datos y sirve sola; las listas se arman al final, con las canciones de todas las partes elegidas. Descargar con un enlace evitaría la memoria, pero hay reportes de que falla en la app instalada ([167341](https://bugs.webkit.org/show_bug.cgi?id=167341)).
@@ -412,6 +412,21 @@ Simulador, rutinas y BPM se descargan al entrar (`lazy` en `app/routes.tsx`) y q
 La versión nueva queda en espera. El aviso ofrece actualizar solo si no hay audio ni una importación en curso. Si otra pestaña acepta la actualización, esta solo avisa.
 
 Justo después de un despliegue, Cloudflare puede servir el `sw.js` nuevo con el `index.html` viejo. Por eso la entrada de `index.html` en el precaché lleva `integrity` (`manifestTransforms` en `vite.config.ts`): si el HTML no coincide, la instalación falla entera, sigue la versión anterior y se reintenta al recargar o al volver a la app. `core/pwa/update.ts` escucha cada intento por su cuenta, porque Workbox solo sigue el primero. Lo prueba `e2e/update.spec.ts`.
+
+## Conteo de uso (`core/usage`)
+
+Una PWA no tiene una tienda que cuente descargas. La app envía como mucho un registro anónimo por día a `functions/api/usage.ts`, que guarda en D1 una fila por instalación y día. Las métricas son una consulta (`metrics/queries.sql`).
+
+| Alternativa | Por qué no |
+|---|---|
+| Analytics Engine de Cloudflare | Borra los datos a los tres meses y puede guardar solo una muestra |
+| Web Analytics de Cloudflare | Cuenta visitas, no instalaciones, y suma un script externo |
+
+- **El número está en `localStorage`, no en la base.** La copia de seguridad lleva los datos de la base: restaurarla en otro teléfono haría que dos instalaciones cuenten como una.
+- **Nada espera al conteo.** Si falla, no se avisa y se prueba al volver a la app.
+- **Solo en la dirección publicada.** En desarrollo y en las pruebas no hay aviso, interruptor ni envíos.
+- **No se envía nada antes de mostrar el aviso.** Al apagarlo se borra el número, y un envío en curso no lo recupera.
+- **Repetir no duplica.** La clave es número y día, y el día lo pone el servidor en UTC.
 
 ## Riesgos
 

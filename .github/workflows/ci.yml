@@ -72,6 +72,11 @@ jobs:
               exit 1
             fi
           done
+      # Wrangler sube también la carpeta functions que esté donde se ejecuta.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: functions
       - uses: actions/download-artifact@v8
         with:
           name: dist
@@ -103,4 +108,20 @@ jobs:
             sleep 10
           done
           echo "::error::Se publicó, pero https://finalround.pages.dev/ no sirve el mismo index.html. Puede ser demora de Cloudflare o algo que modifica el HTML."
+          exit 1
+      # Un pedido vacío no guarda nada. El 400 prueba que la función responde y que la base está conectada y tiene la tabla.
+      - name: Comprobar el contador de uso
+        run: |
+          for intento in {1..6}; do
+            estado=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -X POST \
+              -H 'Origin: https://finalround.pages.dev' -H 'Content-Type: application/json' -d '{}' \
+              https://finalround.pages.dev/api/usage) || estado='sin respuesta'
+            if [ "$estado" = 400 ]; then
+              echo "El contador responde."
+              exit 0
+            fi
+            echo "Intento $intento: $estado."
+            sleep 10
+          done
+          echo "::error::La app se publicó, pero el contador respondió: $estado. Con 503, falta conectar la base D1 con el nombre DB o crear la tabla (README, Métricas de uso)."
           exit 1
