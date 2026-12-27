@@ -41,9 +41,10 @@ export function HomePage() {
       {home.customized ? <HomeTiles layout={home.layout} library={library} /> : <DanceFloor tracks={tracks} />}
       <div className="mt-1 flex justify-end">
         {/* Al cerrar la edición, el foco vuelve a donde estaba. */}
-        <Button variant="plain" icon={<EditIcon />} className="-mr-2 px-2 text-muted" ref={editing === 'done' ? focus : undefined} onClick={() => setEditing('now')}>
+        <button type="button" ref={editing === 'done' ? focus : undefined} onClick={() => setEditing('now')} className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted hover:text-text">
+          <EditIcon className="size-4" />
           {t('home.edit')}
-        </Button>
+        </button>
       </div>
       {tracks.length === 0 ? (
         <EmptyState

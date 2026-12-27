@@ -71,9 +71,9 @@ export function HomeEditor({ home, library, onClose }: { home: HomeChoice; libra
           )}
         </SortableList>
         {home.customized && (
-          <Button variant="plain" className="mt-2 px-2 text-muted" onClick={reset}>
+          <button type="button" onClick={reset} className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm text-muted hover:text-text">
             {t('home.reset')}
-          </Button>
+          </button>
         )}
       </section>
       <section aria-label={t('home.hidden')} className="min-w-0">

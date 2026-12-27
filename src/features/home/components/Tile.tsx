@@ -23,10 +23,11 @@ interface TileProps {
   count: number;
   art: ReactNode;
   className?: string;
+  nameClass?: string;
 }
 
 /** Sin canciones se ve apagado. */
-function Tile({ to, name, label = name, count, art, className = '' }: TileProps) {
+function Tile({ to, name, label = name, count, art, className = '', nameClass = '' }: TileProps) {
   const { t } = useTranslation();
   return (
     <Link
@@ -37,7 +38,7 @@ function Tile({ to, name, label = name, count, art, className = '' }: TileProps)
       className={`${TILE} ${count > 0 ? 'bg-surface hover:bg-raised' : 'text-muted ring-1 ring-line ring-inset hover:bg-surface [&>.artwork]:opacity-45'} ${className}`}
     >
       {art}
-      <span className="line-clamp-2 min-w-0 font-display text-base leading-tight font-semibold wrap-anywhere">{name}</span>
+      <span className={`min-w-0 font-display text-base leading-tight font-semibold ${nameClass}`}>{name}</span>
     </Link>
   );
 }
@@ -64,6 +65,7 @@ export function PlaylistTile({ playlist, folderName, tracks }: { playlist: Colle
       count={tracksOfCollection(tracks, playlist).length}
       art={<PlaylistArtwork playlistId={playlist.id} className={ART} />}
       className="relative overflow-hidden before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-folder"
+      nameClass="line-clamp-2 wrap-anywhere"
     />
   );
 }
