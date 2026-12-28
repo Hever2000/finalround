@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { BackupError, createBackup, partBytes, restoreBackup, type BackupFailure, type RestoreSummary } from '@/core/backup';
 import { practice } from '@/core/practice';
 import { requestPersistence } from '@/core/storage/storage';
+import { countUse } from '@/core/usage';
 
 export type BackupState =
   | { step: 'idle' }
@@ -34,13 +35,17 @@ export const startBackup = (): Promise<void> =>
     // Lo que sonó hasta recién también tiene que entrar. Sin espacio no se puede guardar,
     // y ahí es cuando más falta hace la copia: queda pendiente para el próximo guardado.
     await practice.save().catch(() => undefined);
-    return { step: 'ready', ...(await createBackup(partBytes(), onProgress)), saved: new Set() };
+    const backup = await createBackup(partBytes(), onProgress);
+    countUse('backup');
+    return { step: 'ready', ...backup, saved: new Set() };
   });
 
 export const startRestore = (files: readonly File[]): Promise<void> =>
   run('restoring', async (onProgress) => {
     void requestPersistence();
-    return { step: 'restored', summary: await restoreBackup(files, onProgress) };
+    const summary = await restoreBackup(files, onProgress);
+    countUse('restore');
+    return { step: 'restored', summary };
   });
 
 export function markSaved(file: File): void {

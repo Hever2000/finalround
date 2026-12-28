@@ -496,3 +496,16 @@ describe('carpetas propias, con la base de verdad', () => {
     expect(ids.reduce((sum, id) => sum + row.folders[id]!.dances.samba!, 0)).toBe(31);
   });
 });
+
+it('para el conteo de uso avisa cuánto sonó y desde dónde, sin decir qué', async () => {
+  const onHeard = vi.fn<(...args: unknown[]) => void>();
+  recorder = new PracticeRecorder({ engine: playerDeps.engine as HtmlAudioEngine, save, createId: () => 'r', now: () => clock, onHeard });
+  player.playTracks(['sam']);
+  await settle();
+  clock += 20_000;
+  audio.advanceTo(20);
+  player.pause();
+  clock += 60_000;
+  expect(onHeard.mock.calls.reduce((sum, [, seconds]) => sum + (seconds as number), 0)).toBeCloseTo(20);
+  for (const args of onHeard.mock.calls) expect(args).toEqual(['library', expect.any(Number), expect.any(Number), expect.any(Number)]);
+});

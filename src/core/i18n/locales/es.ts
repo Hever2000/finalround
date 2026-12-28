@@ -710,7 +710,7 @@ export const es = {
   usage: {
     title: 'Uso anónimo',
     toggle: 'Contar esta instalación',
-    body: 'Una vez por día envía un número al azar, el tipo de dispositivo, la versión y si está instalada. Si lo apagás, se borra el número de este dispositivo.',
+    body: 'Envía un número al azar, el tipo de dispositivo, la versión, si está instalada y los totales de cada día: cuántas veces entraste, cuánta música sonó y qué funciones usaste. Nunca envía tus canciones ni los nombres que pusiste. Si lo apagás, se borran el número y lo que falte enviar.',
   },
   update: {
     ready: 'Hay una versión nueva.',

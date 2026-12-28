@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { HtmlAudioEngine } from '@/core/audio/HtmlAudioEngine';
 import { RenderError, type RenderedSimulation } from '@/core/render';
+import { countUse } from '@/core/usage';
 import { buildTimeline } from '@/domain/timeline';
 import { SimulationController, type SimulationPlan } from '@/features/simulator/SimulationController';
 import { FakeAudio } from '../helpers/FakeAudio';
+
+vi.mock('@/core/usage', () => ({ countUse: vi.fn() }));
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -169,4 +172,14 @@ it('informa qué canción falló y libera el elemento', async () => {
   expect(library.onResume).toHaveBeenCalledOnce();
   controller.dismiss();
   expect(state().phase).toBe('idle');
+});
+
+it('para el conteo de uso, una final cuenta cuando empieza a sonar', async () => {
+  vi.mocked(countUse).mockClear();
+  controller.start(plan);
+  controller.cancel();
+  await settle();
+  expect(countUse).not.toHaveBeenCalled();
+  await startPlaying();
+  expect(vi.mocked(countUse).mock.calls).toEqual([['final']]);
 });

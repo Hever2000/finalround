@@ -3,6 +3,7 @@ import { moveInArray } from '@/domain/collection';
 import { commonOrigin, nextOrder, sortByOrder, type Folder, type FolderOrigin } from '@/domain/folder';
 import type { Track } from '@/domain/track';
 import { createId } from '../id';
+import { countUse } from '../usage';
 import { createCollection, moveCollection, removePlaylists } from './collectionsRepo';
 import { db } from './database';
 
@@ -36,6 +37,7 @@ export async function createFolder(name: string): Promise<string> {
     const order = nextOrder(await db.folders.toArray());
     await db.folders.add({ id, name: name.trim(), order, createdAt: now, updatedAt: now });
   });
+  countUse('folder');
   return id;
 }
 

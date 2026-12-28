@@ -2,6 +2,7 @@ import type { DanceId } from '@/domain/dances';
 import { organizableByTitle } from '@/domain/detectDance';
 import { unclassifiedTracks } from '@/domain/library';
 import type { BpmSource, Track, TrackEdit } from '@/domain/track';
+import { countUse } from '../usage';
 import { db } from './database';
 
 type TracksListener = (trackIds: readonly string[]) => void;
@@ -83,6 +84,7 @@ export async function organizeByTitle(): Promise<{ moved: number; left: number }
     return [[...dances.keys()], unclassifiedTracks(tracks, collections).length - dances.size];
   });
   for (const listener of editListeners) listener(ids);
+  if (ids.length > 0) countUse('organize');
   return { moved: ids.length, left };
 }
 
@@ -92,6 +94,7 @@ export async function setTrackBpm(id: string, bpm: number, bpmSource: BpmSource)
 
 export async function setFavorite(id: string, favorite: boolean): Promise<void> {
   await db.tracks.update(id, { favorite, updatedAt: Date.now() });
+  if (favorite) countUse('favorite');
 }
 
 export async function deleteTracks(ids: readonly string[]): Promise<void> {

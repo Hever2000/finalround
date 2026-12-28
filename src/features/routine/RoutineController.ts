@@ -9,6 +9,7 @@ import {
   type RenderedSimulation,
 } from '@/core/render';
 import type { PracticeRecorder, RecordingSummary } from '@/core/practice';
+import { countUse } from '@/core/usage';
 import { awakeSwitch } from '@/core/wakeLock';
 import { RATE_SETTLE_MS, toRate } from '@/domain/playbackRate';
 import { routineProblems, type RoutinePlan } from '@/domain/routine';
@@ -239,6 +240,7 @@ export class RoutineController {
   setRate(rate: number): void {
     if (this.state.phase !== 'running' || this.currentItem()?.kind !== 'song') return;
     this.store.setState({ rate: toRate(rate) });
+    countUse('speed', { oncePerOpen: true });
     this.session?.slideRate(this.state.rate);
     this.cancelRateTimer();
     this.rateTimer = setTimeout(() => this.commitRate(), RATE_SETTLE_MS);
@@ -406,6 +408,7 @@ export class RoutineController {
   private begin(run: RoutineRun): void {
     this.deps.recorder.startRoutine(this.state.name);
     this.store.setState({ phase: 'running', run, progress: 1 });
+    countUse('routine');
     this.enterBlock();
     this.playItem(0, true);
   }
@@ -807,7 +810,9 @@ export class RoutineController {
     this.closing = true;
     // En pausa ya no se cuenta nada más: el resumen es el definitivo.
     this.session?.pause();
-    const recording = this.deps.recorder.finishRoutine(this.playedAll);
+    const { playedAll } = this;
+    if (playedAll) countUse('routineDone');
+    const recording = this.deps.recorder.finishRoutine(playedAll);
     const { name, run } = this.state;
     const unplayed = run.items.filter((item) => this.failed.has(item));
     const workout = recording?.summary ?? null;

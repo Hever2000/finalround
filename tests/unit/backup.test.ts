@@ -9,6 +9,7 @@ import {
   addTrack, createCollectionInNewFolder, createFolder, db, deleteFolder, editCollection, getAudioBlob, listFolders, listPlaylistCovers, loadProfile,
   loadSettings, moveCollection, saveProfile, saveSettings,
 } from '@/core/db';
+import { countUse } from '@/core/usage';
 import { SCHEMA_VERSION } from '@/domain/backup';
 import type { Collection } from '@/domain/collection';
 import { createSetup } from '@/domain/simulation';
@@ -17,6 +18,7 @@ import { startBackup, useBackupStore } from '@/features/settings/backupStore';
 import { makeTrack, withMarks } from '../helpers/tracks';
 
 const savePractice = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('@/core/usage', () => ({ countUse: vi.fn() }));
 vi.mock('@/core/practice', () => ({ practice: { save: savePractice } }));
 
 const backupFiles = async (...args: Parameters<typeof createBackup>) => (await createBackup(...args)).files;
@@ -409,6 +411,14 @@ describe('copia de seguridad', () => {
       { id: 'otra', folderId: 'folder:migrated', name: 'Vals', trackIds: ['a'], order: 1, createdAt: 1, updatedAt: 1 },
       { id: 'vieja', folderId: 'folder:migrated', name: 'Ronda', trackIds: ['a'], order: 0, createdAt: 1, updatedAt: 1 },
     ]);
+  });
+
+  it('para el conteo de uso, restaurar no suma las carpetas ni las playlists de la copia', async () => {
+    const { parts } = await inParts();
+    vi.mocked(countUse).mockClear();
+    await restoreBackup(parts);
+    expect(await db.collections.count()).toBe(1);
+    expect(countUse).not.toHaveBeenCalled();
   });
 
   it('restaurar dos veces no duplica nada', async () => {

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { loadProfile, saveProfile } from '@/core/db';
+import { countUse } from '@/core/usage';
 import { DEFAULT_PROFILE, type Profile } from '@/domain/profile';
 
 interface ProfileState extends Profile {
@@ -29,5 +30,6 @@ export async function initProfile(): Promise<void> {
 export async function updateProfile({ name, description, photo }: Profile): Promise<void> {
   const profile = { name: name.trim(), description: description.trim(), photo };
   await saveProfile(profile);
+  countUse('profile');
   show(profile);
 }

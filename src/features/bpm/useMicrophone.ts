@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAudioEngine } from '@/core/audio';
 import { listenToMicrophone, type MicrophoneFailure, type MicrophoneInterruption, type MicrophoneSession } from '@/core/bpm';
+import { countUse } from '@/core/usage';
 import { keepScreenAwake } from '@/core/wakeLock';
 import type { DanceId } from '@/domain/dances';
 import { searchRange } from '@/domain/tempo';
@@ -50,7 +51,10 @@ export function useMicrophone() {
     // Si la pantalla se apagara sola, la app quedaría oculta y dejaría de escuchar.
     allowSleep.current = keepScreenAwake();
     session.current = listenToMicrophone(getAudioEngine(), searchRange(danceId), {
-      onListening: () => update({ phase: 'listening' }),
+      onListening: () => {
+        update({ phase: 'listening' });
+        countUse('bpmMic');
+      },
       onLevel: (level) => update(level),
       onTempo: ({ status, estimate }) => update(estimate ? { status, estimate } : { status }),
       onFailure: (failure) => finish({ failure }),

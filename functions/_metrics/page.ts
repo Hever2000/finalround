@@ -1,4 +1,5 @@
-import type { Point, Summary, Totals, Version } from './queries';
+import type { CountName } from './names';
+import type { Point, Summary, Totals, Use, Users, Version } from './queries';
 
 export const PERIODS = ['7', '30', '90', 'todo'] as const;
 export type Period = (typeof PERIODS)[number];
@@ -12,6 +13,37 @@ const date = (day: string) => {
   return day.length > 7 ? `${Number(day.slice(8))} ${month}` : `${month} ${day.slice(0, 4)}`;
 };
 const escape = (text: string) => text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`);
+
+/** Lo que se puede hacer en la app, con el nombre que tiene ahí. */
+const FEATURES: readonly [name: Exclude<CountName, 'opens' | 'routineDone'>, label: string][] = [
+  ['music', 'Poner música'],
+  ['final', 'Final'],
+  ['routine', 'Entrenamiento completo'],
+  ['speed', 'Cambiar la velocidad'],
+  ['import', 'Importar canciones'],
+  ['favorite', 'Marcar una favorita'],
+  ['playlist', 'Crear una playlist'],
+  ['folder', 'Crear una carpeta'],
+  ['organize', 'Ordenar por título'],
+  ['bpmFile', 'BPM de una canción'],
+  ['bpmMic', 'BPM con el micrófono'],
+  ['bpmTap', 'BPM a mano'],
+  ['routineSaved', 'Guardar una rutina'],
+  ['finalSaved', 'Guardar una final'],
+  ['home', 'Personalizar Inicio'],
+  ['profile', 'Editar el perfil'],
+  ['backup', 'Hacer una copia'],
+  ['restore', 'Restaurar una copia'],
+];
+
+const plural = (value: number, one: string, many: string) => `${number(value)} ${value === 1 ? one : many}`;
+
+/** Minutos hasta la hora, y después horas con un decimal mientras sean pocas. */
+function duration(seconds: number): string {
+  if (seconds < 3600) return seconds > 0 && seconds < 60 ? 'Menos de 1 min' : `${Math.floor(seconds / 60)} min`;
+  const hours = seconds / 3600;
+  return `${hours.toLocaleString('es-AR', { maximumFractionDigits: hours < 100 ? 1 : 0 })} h`;
+}
 
 /** Tope del eje: par y redondo, para que la línea del medio también sea un entero. */
 function axisTop(max: number): number {
@@ -51,15 +83,41 @@ function columns(title: string, days: Point[], valueOf: (day: Point) => number):
 ${dates(days)}</section>`;
 }
 
-function bars(title: string, rows: [string, number][]): string {
+function bars(title: string, rows: [string, number][], show: (value: number) => string = number): string {
   const max = Math.max(1, ...rows.map(([, value]) => value));
   const items = rows
     .map(
       ([label, value]) =>
-        `<li><span>${escape(label)}</span><div class="track"><i style="width:${(value / max) * 100}%"></i></div><b>${number(value)}</b></li>`,
+        `<li><span>${escape(label)}</span><div class="track"><i style="width:${(value / max) * 100}%"></i></div><b>${show(value)}</b></li>`,
     )
     .join('');
   return `<section class="card"><h2>${title}</h2>${items ? `<ul>${items}</ul>` : '<p>Todavía no hay datos.</p>'}</section>`;
+}
+
+type AmountOf = (name: string) => Pick<Use, 'total' | 'users'>;
+
+/** De la más a la menos usada, también las que nadie usó. */
+function features(amountOf: AmountOf): string {
+  const rows = FEATURES.map(([name, label]) => ({ label, ...amountOf(name) })).toSorted((a, b) => b.total - a.total || b.users - a.users);
+  const max = rows[0]!.total;
+  const items = rows
+    .map(
+      ({ label, total, users }) =>
+        `<li><span>${label}</span><b>${total === 0 ? 'Sin uso' : `${plural(total, 'vez', 'veces')} · ${plural(users, 'usuario', 'usuarios')}`}</b><div class="track"><i style="width:${(total / max) * 100}%"></i></div></li>`,
+    )
+    .join('');
+  return `<section class="card"><h2>Funciones, de la más a la menos usada</h2>${max > 0 ? `<ul class="ranking">${items}</ul>` : '<p>Todavía no hay datos.</p>'}</section>`;
+}
+
+function periodTiles({ users, installed }: Users, amountOf: AmountOf): string {
+  const heard = amountOf('heard');
+  const started = amountOf('routine').total;
+  return [
+    tile('Entradas', number(amountOf('opens').total), 'Veces que se abrió, con repetidos'),
+    tile('Usuarios únicos', number(users), `${number(installed)} en la app, ${number(users - installed)} en la web`),
+    tile('Música reproducida', duration(heard.total), heard.users > 0 ? `${duration(heard.total / heard.users)} por usuario` : 'Todavía no hay datos'),
+    tile('Entrenamientos', number(started), `${plural(amountOf('routineDone').total, 'terminado', 'terminados')} de punta a punta`),
+  ].join('');
 }
 
 interface Metrics {
@@ -68,14 +126,16 @@ interface Metrics {
   totals?: Totals;
   points: Point[];
   versions: Version[];
+  /** Del período elegido, igual que `uses`. */
+  users: Users;
+  uses: Use[];
   period: Period;
 }
 
 function recentTiles(summary: Summary): string {
   return [
     tile('Instalaciones', number(summary.installs), 'Desde la versión 0.8.0'),
-    tile('Activas hoy', number(summary.active_today), 'El día todavía no terminó'),
-    tile('Activas en 7 días', number(summary.active_7), `${number(summary.active_30)} en 30 días`),
+    tile('Activas hoy', number(summary.active_today), `Hasta ahora. ${number(summary.active_30)} en 30 días`),
     summary.returned_pct === null
       ? tile('Volvieron', '—', 'Desde que alguna cumpla 14 días')
       : tile('Volvieron', `${summary.returned_pct} %`, 'Entre el día 7 y el 13'),
@@ -95,19 +155,31 @@ function totalTiles({ installs, active_30 }: Summary, { first_day, age, use_days
   ].join('');
 }
 
-export function renderPage({ summary, totals, points, versions, period }: Metrics): string {
+export function renderPage({ summary, totals, points, versions, users, uses, period }: Metrics): string {
   const unit = points[0]!.day.length > 7 ? 'día' : 'mes';
+  const amountOf: AmountOf = (name) => uses.find((use) => use.name === name) ?? { total: 0, users: 0 };
   const periods = PERIODS.map(
     (option) => `<a href="?dias=${option}"${option === period ? ' aria-current="page"' : ''}>${option === 'todo' ? 'Todo' : `${option} días`}</a>`,
   ).join('');
   const table = points
     .toReversed()
-    .map(({ day, active, new_installs }) => `<tr data-day><td>${date(day)}</td><td>${number(active)}</td><td>${number(new_installs)}</td></tr>`)
+    .map(({ day, active, new_installs, opens }) => `<tr data-day><td>${date(day)}</td><td>${number(opens)}</td><td>${number(active)}</td><td>${number(new_installs)}</td></tr>`)
     .join('');
   return `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>Métricas · FinalRound</title><style>${STYLE}</style></head>
-<body><main><header><h1>Métricas</h1><nav aria-label="Período de los gráficos">${periods}</nav></header>
+<body><main><header><h1>Métricas</h1><nav aria-label="Período">${periods}</nav></header>
+<h2 class="part">Uso ${period === 'todo' ? 'desde el comienzo' : `en ${period} días`}</h2>
+<dl>${periodTiles(users, amountOf)}</dl>
+${columns(`Entradas por ${unit}`, points, (day) => day.opens)}
+${bars('Música por sección', [
+    ['Música suelta', amountOf('heard.library').total],
+    ['Finales', amountOf('heard.simulation').total],
+    ['Entrenamiento completo', amountOf('heard.routine').total],
+  ], duration)}
+${features(amountOf)}
+<p class="note">Las entradas, la música y las funciones se cuentan desde la versión 0.9.0. Los usuarios, desde la 0.8.0.</p>
+<h2 class="part">Instalaciones</h2>
 <dl>${totals ? totalTiles(summary, totals) : recentTiles(summary)}</dl>
 ${columns(`Activas por ${unit}`, points, (day) => day.active)}
 ${columns(`Instalaciones nuevas por ${unit}`, points, (day) => day.new_installs)}
@@ -119,8 +191,8 @@ ${columns(`Instalaciones nuevas por ${unit}`, points, (day) => day.new_installs)
     'Última versión usada',
     versions.map(({ version, installs }) => [version, installs]),
   )}</div>
-<details class="card"><summary>Ver los ${unit === 'día' ? 'días' : 'meses'} en una tabla</summary><table><thead><tr><th>${unit === 'día' ? 'Día' : 'Mes'}</th><th>Activas</th><th>Nuevas</th></tr></thead><tbody>${table}</tbody></table></details>
-<footer>Cuenta instalaciones, no personas. Además, ${number(summary.browser_only)} ${summary.browser_only === 1 ? 'navegador la usó' : 'navegadores la usaron'} sin instalarla. Los días cambian a las 00:00 UTC (21:00 en Argentina).</footer>
+<details class="card"><summary>Ver los ${unit === 'día' ? 'días' : 'meses'} en una tabla</summary><table><thead><tr><th>${unit === 'día' ? 'Día' : 'Mes'}</th><th>Entradas</th><th>Activas</th><th>Nuevas</th></tr></thead><tbody>${table}</tbody></table></details>
+<footer>Un usuario es un dispositivo o navegador, no una persona: en iPhone, Safari y la app instalada cuentan como dos. Desde el comienzo, ${plural(summary.browser_only, 'navegador la usó', 'navegadores la usaron')} sin instalarla. Los días cambian a las 00:00 de Argentina.</footer>
 </main></body></html>`;
 }
 
@@ -137,12 +209,13 @@ header{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content
 h1,h2{font-family:Sofia,Golos,sans-serif;line-height:1.1}
 h1{font-size:2.25rem;font-weight:800}
 h2{font-size:1.25rem;font-weight:700;margin-bottom:1rem}
+h2.part{font-size:1.5rem;margin:.5rem 0 0}
 nav{display:flex;flex-wrap:wrap;gap:.25rem}
 nav a{display:grid;place-items:center;min-height:2.75rem;padding:0 .9rem;border-radius:.375rem;color:var(--text);text-decoration:none;font-weight:600;font-size:.9375rem}
 nav a[aria-current]{background:var(--action);color:var(--on)}
 dl{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr))}
 .tile,.card{background:var(--surface);border-radius:.5rem;padding:1rem;min-width:0}
-dt,.tile p,footer,.axis,.dates{color:var(--muted);font-size:.8125rem}
+dt,.tile p,footer,.note,.axis,.dates{color:var(--muted);font-size:.8125rem}
 dd{font-size:2rem;font-weight:700;line-height:1.3}
 .plot{display:flex;gap:.5rem;height:10rem}
 .axis{display:flex;flex-direction:column;justify-content:space-between;text-align:right;min-width:1.5rem;margin:-.6rem 0}
@@ -161,6 +234,9 @@ ul{list-style:none;padding:0;display:grid;gap:.75rem}
 li{display:grid;grid-template-columns:7rem 1fr auto;gap:.75rem;align-items:center;font-size:.9375rem}
 .track{height:1rem}
 .track i{display:block;height:100%;background:var(--data);border-radius:0 4px 4px 0}
+.ranking li{grid-template-columns:1fr auto;gap:.25rem .75rem}
+.ranking b{font-size:.8125rem;font-weight:600}
+.ranking .track{grid-column:1/-1;height:.5rem}
 summary{cursor:pointer;font-weight:600;min-height:1.75rem}
 table{width:100%;border-collapse:collapse;margin-top:.75rem;font-variant-numeric:tabular-nums}
 th,td{padding:.4rem 0;text-align:right;border-bottom:1px solid var(--line);font-size:.9375rem}

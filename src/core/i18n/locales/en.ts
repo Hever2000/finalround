@@ -690,7 +690,7 @@ export const en: Translation = {
   usage: {
     title: 'Anonymous usage',
     toggle: 'Count this install',
-    body: 'Once a day it sends a random number, the device type, the version and whether the app is installed. Turning it off deletes the number from this device.',
+    body: 'It sends a random number, the device type, the version, whether the app is installed and daily totals: how many times you opened it, how much music played and which features you used. It never sends your songs or the names you chose. Turning it off deletes the number and anything not sent yet.',
   },
   update: {
     ready: 'A new version is available.',

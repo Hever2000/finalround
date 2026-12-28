@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { countUse } from '@/core/usage';
 import { getDance } from '@/domain/dances';
 import { MIN_TAPS, addTap, tapTempo } from '@/domain/tap';
 import { Button } from '@/ui/Button';
@@ -14,6 +15,11 @@ export function TapPanel() {
   const danceId = useBpmStore((state) => state.danceId);
   const [taps, setTaps] = useState<readonly number[]>([]);
   const beats = tapTempo(taps);
+
+  const measured = beats !== null;
+  useEffect(() => {
+    if (measured) countUse('bpmTap');
+  }, [measured]);
 
   // La hora del evento no incluye la demora de la interfaz.
   const tap = useCallback((at: number) => setTaps((current) => addTap(current, at)), []);

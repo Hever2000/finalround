@@ -3,6 +3,7 @@ import { HtmlAudioEngine } from '@/core/audio/HtmlAudioEngine';
 import type { PlayerStateSnapshot } from '@/core/db';
 import { PracticeRecorder } from '@/core/practice/PracticeRecorder';
 import { RenderError, type RenderRequest, type RenderedSimulation } from '@/core/render';
+import { countUse } from '@/core/usage';
 import { dayOf } from '@/domain/calendar';
 import type { DanceId } from '@/domain/dances';
 import type { PlaylistOrigin } from '@/domain/folder';
@@ -16,6 +17,8 @@ import { PlayerController } from '@/features/player/PlayerController';
 import { RoutineController } from '@/features/routine/RoutineController';
 import { FakeAudio } from '../helpers/FakeAudio';
 import { makeTrack, withMarks } from '../helpers/tracks';
+
+vi.mock('@/core/usage', async (original) => ({ ...(await original<typeof import('@/core/usage')>()), countUse: vi.fn() }));
 
 const settle = async () => {
   for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0));
@@ -927,5 +930,39 @@ describe('playlists propias', () => {
     playOut();
     await settle();
     expect(saved()).toMatchObject({ totalSec: 200, folders: { f: { seconds: 100 } } });
+  });
+});
+
+const counted = () => vi.mocked(countUse).mock.calls.map(([name]) => name);
+
+describe('conteo de uso', () => {
+  beforeEach(() => vi.mocked(countUse).mockClear());
+
+  it('empezado cuando suena, y terminado solo de punta a punta', async () => {
+    controller.start(plan, null, tracks);
+    controller.cancel();
+    await settle();
+    expect(counted()).toEqual([]);
+
+    await start();
+    controller.finish();
+    expect(counted()).toEqual(['routine']);
+
+    controller.dismiss();
+    await start();
+    for (let item = 0; item < 4; item += 1) {
+      playOut();
+      await settle();
+    }
+    expect(state().phase).toBe('finished');
+    expect(counted()).toEqual(['routine', 'routine', 'routineDone']);
+  });
+
+  it('cambiar la velocidad pide contar una vez por entrada', async () => {
+    await start();
+    controller.setRate(0.9);
+    expect(countUse).toHaveBeenLastCalledWith('speed', { oncePerOpen: true });
+    player.setRate(0.9);
+    expect(counted()).toEqual(['routine', 'speed', 'speed']);
   });
 });

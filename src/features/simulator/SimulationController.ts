@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AudioEngine, AudioSession, AudioSource, NowPlaying, PlaybackFailure, PlaybackSnapshot } from '@/core/audio';
 import { RenderError, discardQuietly, type RenderFailure, type RenderProgress, type RenderRequest, type RenderedSimulation } from '@/core/render';
+import { countUse } from '@/core/usage';
 import { awakeSwitch } from '@/core/wakeLock';
 import type { SimulationPlan, SimulationSong } from '@/domain/simulation';
 import { finalContent } from '@/domain/soundContent';
@@ -145,6 +146,7 @@ export class SimulationController {
     this.announcedSegment = -1;
     const { timeline, channels, restSoundFailed } = render;
     this.store.setState({ phase: 'running', timeline, mono: channels === 1, restSoundFailed });
+    countUse('final');
     this.session?.load(this.source, { autoplay: true });
   }
 

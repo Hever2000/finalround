@@ -11,7 +11,9 @@ const dist = (path: string) => fileURLToPath(new URL(`../dist${path}`, import.me
 
 test.use({ serviceWorkers: 'block' });
 
-let sent: unknown[];
+let sent: { days: Record<string, Record<string, number>> }[];
+/** Entradas del último envío. */
+const opens = () => Object.values(sent.at(-1)?.days ?? {}).reduce((sum, day) => sum + (day.opens ?? 0), 0);
 
 test.beforeEach(async ({ context }) => {
   sent = [];
@@ -30,16 +32,19 @@ test.beforeEach(async ({ context }) => {
 
 test('cuenta sin avisar, y se apaga en Ajustes', async ({ page }) => {
   await page.goto(`${SITE}/`);
-  await expect.poll(() => sent.length).toBe(1);
+  await expect.poll(opens).toBe(1);
+  expect(sent).toHaveLength(1);
   await expect(page.getByText(/anónim|al azar/)).toHaveCount(0);
 
   await page.goto(`${SITE}/settings`);
   const toggle = page.getByRole('checkbox', { name: 'Contar esta instalación' });
   await expect(toggle).toBeChecked();
+  await expect.poll(opens).toBe(2);
+  const before = sent.length;
   await toggle.uncheck();
   await page.reload();
   await expect(toggle).not.toBeChecked();
-  expect(sent).toHaveLength(1);
+  expect(sent).toHaveLength(before);
 });
 
 test('en otra dirección no hay interruptor', async ({ page }) => {

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { analyzeFile, type FileOutcome, type FileProblem, type FileProgress } from '@/core/bpm';
 import { getAudioBlob } from '@/core/db';
 import { importTracks, type ImportFailure } from '@/core/import';
+import { countUse } from '@/core/usage';
 import type { DanceId } from '@/domain/dances';
 import { searchRange } from '@/domain/tempo';
 import type { Track } from '@/domain/track';
@@ -47,6 +48,7 @@ async function start(source: AnalysisSource, danceId: DanceId): Promise<void> {
       ? await analyzeFile(blob, searchRange(danceId), current.signal, (progress) => update({ progress }))
       : ({ kind: 'problem', problem: 'missing' } as const);
     update({ phase: 'idle', outcome });
+    if (outcome.kind === 'estimate' && !current.signal.aborted) countUse('bpmFile');
   } catch {
     update({ phase: 'idle', outcome: { kind: 'problem', problem: 'failed' } });
   }
