@@ -5,9 +5,15 @@ const THUMB_PX = 128;
 /** Una imagen más pesada no es una tapa razonable, y abrirla puede agotar la memoria del teléfono. */
 const MAX_PICTURE_BYTES = 12 * 1024 * 1024;
 
+/** Nombrar lo que se usa deja afuera del precaché el resto de la biblioteca. Falla si no se puede descargar. */
+export async function loadTagReader() {
+  const { parseBlob, selectCover } = await import('music-metadata');
+  return { parseBlob, selectCover };
+}
+
 /** Imagen incluida en las etiquetas (ID3 APIC o equivalente), sin abrirla. */
 export async function readPicture(audio: Blob): Promise<Blob | null> {
-  const { parseBlob, selectCover } = await import('music-metadata');
+  const { parseBlob, selectCover } = await loadTagReader();
   const { common } = await parseBlob(audio, { duration: false, skipCovers: false });
   const picture = selectCover(common.picture);
   if (!picture || picture.data.length === 0 || picture.data.length > MAX_PICTURE_BYTES) return null;

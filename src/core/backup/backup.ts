@@ -39,56 +39,80 @@ const MARGIN_BYTES = 100_000_000;
 
 type SavedTrack = BackupManifest['tracks'][number];
 
+export interface Backup {
+  files: File[];
+  /** Títulos de las canciones que quedaron afuera, porque su audio falta o no se puede leer. */
+  skipped: string[];
+}
+
+/** `null`: no se puede leer. La suma de control obliga a leerlo entero, así que se sabe antes de armar la copia. */
+async function toEntry(name: string, blob: Blob): Promise<ZipEntry | null> {
+  try {
+    return { name, blob, crc: await crc32(blob) };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * La biblioteca entera, sin cargar la música en memoria. Con más de `partBytes`
  * de audio va en varias partes: cada una es un ZIP completo, con todos los datos
- * y un tramo de la música, así que ninguna depende de las demás.
+ * y un tramo de la música, así que ninguna depende de las demás. Lo que no se
+ * puede leer queda afuera: no puede impedir que se copie el resto.
  */
-export async function createBackup(partBytes = MAX_ZIP_BYTES - MARGIN_BYTES, onProgress: Progress = () => undefined): Promise<File[]> {
+export async function createBackup(partBytes = MAX_ZIP_BYTES - MARGIN_BYTES, onProgress: Progress = () => undefined): Promise<Backup> {
   const { tracks, profile, covers, ...library } = await readLibrary();
   const used = new Set<string>();
   const saved: SavedTrack[] = [];
+  const skipped: string[] = [];
   const parts: ZipEntry[][] = [[]];
   let bytes = 0;
-  for (const track of tracks) {
-    const blob = await getAudioBlob(track.id);
-    // Sin audio no hay nada que recuperar.
-    if (!blob) continue;
-    const file = `musica/${backupFileName(track, used)}`;
-    saved.push({ ...track, file });
-    if (bytes > 0 && bytes + blob.size > partBytes) {
+  onProgress(0, tracks.length);
+  for (const [index, track] of tracks.entries()) {
+    const blob = await getAudioBlob(track.id).catch(() => null);
+    const song = blob && (await toEntry(`musica/${backupFileName(track, used)}`, blob));
+    onProgress(index + 1, tracks.length);
+    if (!song) {
+      skipped.push(track.title);
+      continue;
+    }
+    saved.push({ ...track, file: song.name });
+    if (bytes > 0 && bytes + song.blob.size > partBytes) {
       parts.push([]);
       bytes = 0;
     }
-    parts.at(-1)!.push({ name: file, blob });
-    bytes += blob.size;
+    parts.at(-1)!.push(song);
+    bytes += song.blob.size;
+  }
+  // Una copia sin música parecería buena.
+  if (tracks.length > 0 && saved.length === 0) throw new Error('No se pudo leer ninguna canción');
+
+  const photo = profile?.photo ? await toEntry(PHOTO, profile.photo) : null;
+  const images: { playlistId: string; entry: ZipEntry }[] = [];
+  for (const [index, { playlistId, image }] of covers.entries()) {
+    const entry = await toEntry(`${COVERS}/${index + 1}`, image);
+    if (entry) images.push({ playlistId, entry });
   }
 
-  const photo = profile?.photo ?? null;
   const createdAt = Date.now();
   const manifest = createManifest({
     ...library,
     createdAt,
     tracks: saved,
-    playlistCovers: covers.map(({ playlistId, image }, index) => ({ playlistId, file: `${COVERS}/${index + 1}`, mime: image.type })),
-    profile: profile && { ...profile, photo: photo && { file: PHOTO, mime: photo.type } },
+    playlistCovers: images.map(({ playlistId, entry: { name, blob } }) => ({ playlistId, file: name, mime: blob.type })),
+    profile: profile && { ...profile, photo: photo && { file: PHOTO, mime: photo.blob.type } },
   });
   const common: ZipEntry[] = [{ name: MANIFEST, blob: new Blob([JSON.stringify(manifest)]) }];
-  if (photo) common.push({ name: PHOTO, blob: photo });
-  covers.forEach(({ image }, index) => common.push({ name: `${COVERS}/${index + 1}`, blob: image }));
+  if (photo) common.push(photo);
+  common.push(...images.map(({ entry }) => entry));
 
-  let finished = 0;
-  onProgress(0, saved.length);
   const files: File[] = [];
   for (const [index, songs] of parts.entries()) {
-    const zip = await createZip([...songs, ...common], (done) => {
-      if (done <= songs.length) onProgress(finished + done, saved.length);
-    });
-    finished += songs.length;
+    const zip = await createZip([...songs, ...common]);
     const suffix = parts.length > 1 ? `-${index + 1}de${parts.length}` : '';
     files.push(new File([zip], `FinalRound-${dayOf(createdAt)}${suffix}.zip`, { type: 'application/zip' }));
   }
-  return files;
+  return { files, skipped };
 }
 
 type RestoredListener = () => void;
@@ -148,7 +172,8 @@ function songsOf(backups: readonly OpenBackup[]): StoredSong[] {
     // Los Highlights se vuelven a buscar: cada navegador decodifica con un corrimiento propio.
     for (const { file, highlights: _, ...track } of manifest.tracks) {
       const song: StoredSong = songs.get(track.fingerprint) ?? { track, audio: [] };
-      const stored = entries.get(file);
+      // Hasta la 0.8.1, un emoji partido quedaba en los datos, pero el ZIP lo guardaba como U+FFFD.
+      const stored = entries.get(file) ?? entries.get(file.replace(/\p{Cs}/gu, '\uFFFD'));
       if (stored) song.audio.push(stored);
       songs.set(track.fingerprint, song);
     }

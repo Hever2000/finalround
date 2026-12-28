@@ -5,7 +5,6 @@ import type { Track } from '@/domain/track';
 import { Button } from '@/ui/Button';
 import { TextField } from '@/ui/Field';
 import { Sheet } from '@/ui/Sheet';
-import { showToast } from '@/ui/toast';
 import { DanceSelect } from '../components/DanceSelect';
 
 export function EditTrackSheet({ track, onClose }: { track: Track; onClose: () => void }) {
@@ -15,14 +14,17 @@ export function EditTrackSheet({ track, onClose }: { track: Track; onClose: () =
   const [artist, setArtist] = useState(track.artist);
   const [album, setAlbum] = useState(track.album);
   const [danceId, setDanceId] = useState(track.danceId);
+  const [failed, setFailed] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    setFailed(false);
     try {
       await updateTrack(track.id, { title: title.trim(), artist: artist.trim(), album: album.trim(), danceId });
       onClose();
     } catch {
-      showToast(t('track.saveFailed'));
+      // Acá adentro: un aviso general quedaría tapado por el panel.
+      setFailed(true);
     }
   };
 
@@ -46,6 +48,11 @@ export function EditTrackSheet({ track, onClose }: { track: Track; onClose: () =
         <TextField label={t('track.artist')} value={artist} onChange={(event) => setArtist(event.target.value)} />
         <TextField label={t('track.album')} value={album} onChange={(event) => setAlbum(event.target.value)} />
         <DanceSelect label={t('track.dance')} value={danceId} onChange={setDanceId} />
+        {failed && (
+          <p role="alert" className="text-sm text-danger">
+            {t('track.saveFailed')}
+          </p>
+        )}
       </form>
     </Sheet>
   );

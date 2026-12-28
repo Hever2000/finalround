@@ -158,6 +158,8 @@ export class RoutineController {
   /** Se terminó la música antes que el tiempo: espera al reajuste. */
   private waiting: { autoplay: boolean } | null = null;
   private closing = false;
+  /** Lo que dura de verdad el archivo que suena, cuando el navegador lo sabe. */
+  private fileSec = 0;
   /** El último cambio de canción pedido: si llega otro, el anterior ya no vale. */
   private songRequest: object | null = null;
   private announced = '';
@@ -224,7 +226,10 @@ export class RoutineController {
     const { itemIndex } = this.state;
     this.follow();
     // El tiempo se cumplió con la app suspendida: ya empezó lo que sigue.
-    if (this.state.itemIndex === itemIndex) this.session?.play();
+    if (this.state.itemIndex !== itemIndex) return;
+    // La que terminó no se repite: suena la que se está preparando.
+    if (this.waiting) this.waiting.autoplay = true;
+    else this.session?.play();
   }
 
   /**
@@ -259,23 +264,27 @@ export class RoutineController {
 
   /** Lo que faltaba pasa al próximo ritmo. En pausa sigue en pausa. En el último bloque, termina. */
   skipBlock(): void {
-    const { phase, itemIndex, playing } = this.state;
+    const { phase, itemIndex } = this.state;
     if (phase !== 'running') return;
+    const autoplay = this.wantsToPlay;
     // Puede que el tiempo se haya cumplido con la app suspendida: eso no es saltear.
     this.follow();
     if (this.state.phase !== 'running' || this.state.itemIndex !== itemIndex) return;
     this.skippedBlocks = true;
-    this.leaveBlock(this.blockLeft(), playing);
+    this.leaveBlock(this.blockLeft(), autoplay);
   }
 
   restartBlock(): void {
-    const { phase, run, itemIndex, playing } = this.state;
+    const { phase, run, itemIndex } = this.state;
     const item = run.items[itemIndex];
     if (phase !== 'running' || !item) return;
     const first = firstItemOf(run, item.block);
+    const autoplay = this.wantsToPlay;
+    // Ya terminada, volver al comienzo no alcanza para que suene.
+    const ended = this.waiting !== null;
     this.enterBlock();
-    if (first === itemIndex) this.session?.seek(0);
-    else this.playItem(first, playing);
+    if (first === itemIndex && !ended) this.session?.seek(0);
+    else this.playItem(first, autoplay);
   }
 
   /**
@@ -314,8 +323,8 @@ export class RoutineController {
   }
 
   private playInserted(track: Track, blob: Blob): void {
-    const { run: previous, itemIndex, playing } = this.state;
-    const autoplay = this.waiting?.autoplay ?? playing;
+    const { run: previous, itemIndex } = this.state;
+    const autoplay = this.wantsToPlay;
     const { run, item } = insertSong(previous, itemIndex, track);
     this.cancelAdjust();
     this.waiting = null;
@@ -424,9 +433,18 @@ export class RoutineController {
     return Math.max(0, this.blockSec - (this.deps.now() - this.blockStart) / 1000);
   }
 
+  /** Entre una canción y otra no suena nada, pero no está en pausa. */
+  private get wantsToPlay(): boolean {
+    return this.waiting?.autoplay ?? this.state.playing;
+  }
+
   /** Música que falta sonar de la canción actual. */
   private songLeft(): number {
-    return this.waiting ? 0 : Math.max(0, (this.currentItem()?.seconds ?? 0) - this.state.currentTime);
+    const item = this.currentItem();
+    if (this.waiting || !item) return 0;
+    // La duración anotada al importar puede quedarse corta. La de una grabación es exacta.
+    const seconds = item.kind === 'song' && !item.cut ? Math.max(item.seconds, this.fileSec) : item.seconds;
+    return Math.max(0, seconds - this.state.currentTime);
   }
 
   /** Cuánto le sobra (o le falta, si es negativo) a la música para llegar justo al final del tiempo. */
@@ -597,6 +615,7 @@ export class RoutineController {
     this.ending = null;
     const { run, itemIndex, currentTime } = this.state;
     this.settledGap = 0;
+    this.fileSec = 0;
     this.store.setState({ run: { ...run, items: run.items.map((item) => (item === from ? to : item)) } });
     this.session?.load(this.sourceOf(to), { startAt: currentTime, autoplay: true });
     this.drop(from);
@@ -648,9 +667,12 @@ export class RoutineController {
       this.session?.setRate(1);
     }
     if (item.kind === 'final') this.session?.prepareLive(false);
+    this.fileSec = 0;
     this.store.setState({ itemIndex: index, currentTime: 0 });
     this.announce();
     this.session?.load(source, { autoplay });
+    // Al cargarla pudo verse que el tiempo ya se había cumplido: empezó otra, o terminó todo.
+    if (this.state.phase !== 'running' || this.state.itemIndex !== index) return;
     this.keepSources(index);
   }
 
@@ -693,6 +715,7 @@ export class RoutineController {
     const begins = phase === 'ready' && snapshot.status === 'playing';
     // Esperando el toque inicial el tiempo no corre.
     if (begins) this.enterBlock();
+    this.fileSec = snapshot.duration;
     this.store.setState({ currentTime: snapshot.currentTime, playing, phase: begins ? 'running' : phase });
     this.watchClock();
     this.announce();

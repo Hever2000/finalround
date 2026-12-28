@@ -30,8 +30,8 @@ export function PickTrackSheet({ title, onPick, onClose }: PickTrackSheetProps) 
           {visible.length === 0 && <p className="text-muted">{t('library.noResults', { query })}</p>}
           <ul className="-mx-2 -mt-3">
             {visible.map((track) => (
-              <li key={track.id}>
-                <button type="button" onClick={() => onPick(track)} className="flex min-h-14 w-full items-center gap-3 rounded-md px-2 text-left hover:bg-raised">
+              <li key={track.id} className="[contain-intrinsic-size:auto_56px] [content-visibility:auto]">
+                <button type="button" onClick={() => onPick(track)} className="flex min-h-14 w-full items-center gap-3 rounded-md px-2 text-left -outline-offset-2 hover:bg-raised">
                   <Artwork track={track} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{track.title}</span>

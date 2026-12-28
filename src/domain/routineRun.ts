@@ -93,12 +93,14 @@ export function planUpcoming(run: RoutineRun, itemIndex: number, musicSec: numbe
   const kept = upcoming.flatMap(({ item }) => byId.get(item.song.trackId) ?? []);
   const plays = (track: Track) => inBlock.filter(({ item }) => item.song.trackId === track.id).length;
   const most = Math.max(...pool.map(plays));
-  const rested = pool.filter((track) => plays(track) < most);
-  const mixed = isTimed(run.blocks[block]!);
   const current = run.items[itemIndex]!;
+  const playing = current.kind === 'song' ? byId.get(current.song.trackId) : undefined;
+  // Ni la que suena ni las ya elegidas: podrían quedar dos veces seguidas.
+  const rested = pool.filter((track) => plays(track) < most && track !== playing && !kept.includes(track));
+  const mixed = isTimed(run.blocks[block]!);
   const planned = planSongs(pool, musicSec, mixed ? random : null, {
     first: [...kept, ...(mixed ? shuffled(rested, random) : rested)],
-    previous: current.kind === 'song' ? byId.get(current.song.trackId) : undefined,
+    previous: playing,
   });
   // Lo que no cambió sigue siendo el mismo elemento: su audio ya está preparado.
   const spare = upcoming.map(({ item }) => item);

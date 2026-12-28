@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { decodeMono } from '@/core/audio/decodeMono';
 import { HtmlAudioEngine } from '@/core/audio/HtmlAudioEngine';
+import { decodePcm } from '@/core/audio/live/decodePcm';
 import { LivePlayback, MAX_LIVE_SEC } from '@/core/audio/live/LivePlayback';
 import { RateClock } from '@/core/audio/live/RateClock';
 import { PlayerController } from '@/features/player/PlayerController';
@@ -330,6 +332,17 @@ describe('sin modo en vivo', () => {
     expect(output.sounding).toBe(false);
   });
 
+  it('si el tema termina mientras entra, la velocidad elegida no se pierde ni corta el sonido', async () => {
+    controller.cycleRepeat();
+    controller.cycleRepeat();
+    output.starting = new Promise(() => undefined);
+    controller.setRate(0.8);
+    controller.commitRate();
+    audio.finish();
+    expect(audio).toMatchObject({ playbackRate: 0.8, paused: false, muted: false, currentTime: 0 });
+    expect(audio.rateWritesWhilePlaying).toEqual([]);
+  });
+
   it('en pausa, la velocidad va directo al elemento', async () => {
     controller.pause();
     controller.setRate(0.7);
@@ -337,6 +350,42 @@ describe('sin modo en vivo', () => {
     await settle();
     expect(audio).toMatchObject({ playbackRate: 0.7, muted: false });
     expect(output.sounding).toBe(false);
+  });
+});
+
+const fakeFile = () => ({ arrayBuffer: vi.fn(async () => new ArrayBuffer(8)) }) as unknown as Blob;
+
+describe('decodificar de a una', () => {
+  let decoding: number;
+  let most: number;
+
+  beforeEach(() => {
+    decoding = 0;
+    most = 0;
+    vi.stubGlobal('OfflineAudioContext', class {
+      async decodeAudioData() {
+        most = Math.max(most, (decoding += 1));
+        await pause(20);
+        decoding -= 1;
+        return { numberOfChannels: 1, getChannelData: () => new Float32Array(10) };
+      }
+    });
+  });
+
+  it('el modo en vivo espera a un análisis en curso, y al revés', async () => {
+    await Promise.all([decodeMono(fakeFile()), decodePcm(fakeFile(), 48_000, () => false), decodeMono(fakeFile())]);
+    expect(most).toBe(1);
+  });
+
+  it('si el tema cambió mientras esperaba su turno, ni siquiera lo lee', async () => {
+    let cancelled = false;
+    const waiting = fakeFile();
+    const analysis = decodeMono(fakeFile());
+    const live = decodePcm(waiting, 48_000, () => cancelled);
+    cancelled = true;
+    await analysis;
+    expect(await live).toBeNull();
+    expect(waiting.arrayBuffer).not.toHaveBeenCalled();
   });
 });
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatTime } from '@/domain/format';
+import { currentItem } from '@/domain/queue';
 import { Range } from '@/ui/Range';
 import { player, usePlayer } from '../player';
 
@@ -9,14 +10,18 @@ export function SeekBar({ compact = false }: { compact?: boolean }) {
   const currentTime = usePlayer((state) => state.currentTime);
   const duration = usePlayer((state) => state.duration);
   // Mientras se arrastra manda el dedo; se busca una sola vez, al soltar.
-  const [dragging, setDragging] = useState<number | null>(null);
+  const itemId = usePlayer((state) => currentItem(state.queue)?.id);
+  const [drag, setDrag] = useState<{ itemId: string | undefined; value: number } | null>(null);
+  // Si el tema cambió con el dedo apoyado, ese arrastre ya no vale: era del anterior.
+  const dragging = drag?.itemId === itemId ? (drag?.value ?? null) : null;
   const shown = Math.min(dragging ?? currentTime, duration);
 
   const commit = () => {
-    if (dragging === null) return;
-    player.seek(dragging);
-    setDragging(null);
+    if (dragging !== null) player.seek(dragging);
+    setDrag(null);
   };
+  // Un arrastre que el sistema cortó no avisa: el siguiente empieza de cero.
+  const restart = () => setDrag(null);
 
   const elapsed = <span className="tabular text-xs text-muted">{formatTime(shown)}</span>;
   const total = <span className="tabular text-xs text-muted">{formatTime(duration)}</span>;
@@ -28,14 +33,14 @@ export function SeekBar({ compact = false }: { compact?: boolean }) {
       max={duration}
       step={0.1}
       disabled={duration === 0}
-      onChange={setDragging}
+      onChange={(value) => setDrag((started) => ({ itemId: started ? started.itemId : itemId, value }))}
       onCommit={commit}
     />
   );
 
   if (compact) {
     return (
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3" onPointerDown={restart}>
         {elapsed}
         {range}
         {total}
@@ -43,7 +48,7 @@ export function SeekBar({ compact = false }: { compact?: boolean }) {
     );
   }
   return (
-    <div>
+    <div onPointerDown={restart}>
       {range}
       <div className="-mt-2 flex justify-between">
         {elapsed}

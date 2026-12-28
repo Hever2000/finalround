@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Collection } from '@/domain/collection';
 import { DANCES, dancesOf } from '@/domain/dances';
 import { formatBytes, formatTime } from '@/domain/format';
-import { searchTracks, tracksOfCollection, unclassifiedTracks } from '@/domain/library';
+import { searchTracks, sortByTitle, tracksOfCollection, unclassifiedTracks } from '@/domain/library';
 import { logoImage, logoUrl } from '@/domain/logos';
 import { resolveLanguage } from '@/domain/settings';
 import { makeTrack } from '../helpers/tracks';
@@ -39,6 +39,12 @@ describe('biblioteca', () => {
     expect(searchTracks(tracks, 'песн').map(({ id }) => id)).toEqual(['2']);
     expect(searchTracks(tracks, '  ')).toHaveLength(3);
   });
+  it.each([
+    ["Don't Stop", 'don’t'],
+    ['Don’t Stop', "don't"],
+  ])('el apóstrofo del teclado del iPhone no cambia la búsqueda: %s con %s', (title, query) => {
+    expect(searchTracks([makeTrack({ title })], query)).toHaveLength(1);
+  });
   it('sin clasificar excluye bailes y colecciones', () => {
     expect(unclassifiedTracks(tracks, [collection(['3'])]).map(({ id }) => id)).toEqual(['1']);
   });
@@ -60,4 +66,14 @@ it('resuelve el idioma del dispositivo', () => {
   expect(resolveLanguage('auto', ['fr', 'es-AR'])).toBe('es');
   expect(resolveLanguage('auto', ['fr'])).toBe('en');
   expect(resolveLanguage('es', ['ru'])).toBe('es');
+});
+
+it('ordena por título igual que `localeCompare`, con tildes, cirílico, números, mayúsculas y emoji', () => {
+  const titles = [
+    'Ñandú', 'nandu', 'Zamba', 'árbol', 'Arbol', 'ARBOL 2', 'arbol 10', 'Árbol 1', 'Ёлка', 'елка', 'Вальс', 'вальс 2', 'Вальс 12',
+    '10 Rumbas', '2 Rumbas', '02 rumbas', '💃 Samba', 'Samba 💃', 'samba', 'Samba', '', ' ', '(Intro)', "L'amour", 'L’amour', 'Straße', 'STRASSE', 'Œuvre', 'über', 'Uber',
+  ];
+  const tracks = [...titles, ...titles.toReversed()].map((title, index) => makeTrack({ id: `${index}`, title }));
+  const expected = tracks.toSorted((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }));
+  expect(sortByTitle(tracks).map(({ id }) => id)).toEqual(expected.map(({ id }) => id));
 });

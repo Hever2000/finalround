@@ -2,10 +2,11 @@ import type { Collection } from './collection';
 import type { DanceId } from './dances';
 import type { Track } from './track';
 
-/** Minúsculas y sin diacríticos, para que "cancion" encuentre "Canción". */
+/** Minúsculas, sin diacríticos y con un solo apóstrofo: el teclado del iPhone puede escribir ’ en lugar de '. */
 export function normalizeText(text: string): string {
   return text
     .normalize('NFD')
+    .replace(/[’‘ʼ`´]/g, "'")
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
     .trim();
@@ -20,8 +21,11 @@ export function searchTracks(tracks: readonly Track[], query: string): Track[] {
   });
 }
 
+/** Uno solo: `localeCompare` con opciones crea otro en cada comparación, y son miles por lista. */
+const titleOrder = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+
 export function sortByTitle(tracks: readonly Track[]): Track[] {
-  return tracks.toSorted((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }));
+  return tracks.toSorted((a, b) => titleOrder.compare(a.title, b.title));
 }
 
 export function tracksOfDance(tracks: readonly Track[], danceId: DanceId): Track[] {

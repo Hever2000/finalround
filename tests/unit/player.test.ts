@@ -15,6 +15,8 @@ let audio: FakeAudio;
 let engine: HtmlAudioEngine;
 let controller: PlayerController;
 let missing: Set<string>;
+/** Lo que tarda en leerse un audio, en ms. */
+let blobDelay: number;
 let liveUrls: Set<string>;
 let saved: PlayerStateSnapshot | null;
 let covers: Map<string, Blob>;
@@ -33,7 +35,10 @@ function createController() {
   return new PlayerController({
     engine,
     getTrack: async (id) => makeTrack({ id, title: id }),
-    getBlob: async (id) => (missing.has(id) ? null : new Blob([id])),
+    getBlob: async (id) => {
+      if (blobDelay > 0) await pause(blobDelay);
+      return missing.has(id) ? null : new Blob([id]);
+    },
     getCover: async (id) => covers.get(id) ?? null,
     getOrigin: async () => undefined,
     loadState: async () => saved,
@@ -45,6 +50,7 @@ function createController() {
 
 beforeEach(() => {
   missing = new Set();
+  blobDelay = 0;
   liveUrls = new Set();
   covers = new Map();
   saved = null;
@@ -302,7 +308,55 @@ describe('errores', () => {
   });
 });
 
+describe('mientras se lee el tema elegido', () => {
+  beforeEach(async () => {
+    controller.playTracks(['a', 'b', 'c', 'd']);
+    await settle();
+    blobDelay = 20;
+    controller.playQueueItem(state().queue.items[2]!.id);
+  });
+
+  it('si el anterior termina, suena el elegido y no el que le sigue', async () => {
+    audio.finish();
+    await pause(60);
+    expect(currentTrackId()).toBe('c');
+    expect(state().status).toBe('playing');
+  });
+
+  it('si el anterior falla, suena el elegido y no se avisa', async () => {
+    audio.error = { code: 3 };
+    audio.dispatchEvent(new Event('error'));
+    await pause(60);
+    expect(currentTrackId()).toBe('c');
+    expect(state()).toMatchObject({ status: 'playing', notice: null });
+  });
+
+  it('si el navegador bloquea el elegido, se avisa y espera un toque', async () => {
+    audio.playError = new DOMException('', 'NotAllowedError');
+    await pause(60);
+    expect(currentTrackId()).toBe('c');
+    expect(state()).toMatchObject({ status: 'paused', notice: { kind: 'blocked' } });
+  });
+});
+
 describe('cola', () => {
+  it('eliminar a la vez el tema que suena y el siguiente no deja su audio retenido', async () => {
+    controller.playTracks(['a', 'b']);
+    await settle();
+    controller.forgetTracks(['a', 'b']);
+    await settle();
+    expect(state().status).toBe('idle');
+    expect(liveUrls.size).toBe(0);
+
+    // Tampoco si el siguiente todavía se estaba leyendo.
+    controller.playTracks(['a', 'b']);
+    blobDelay = 20;
+    await settle();
+    controller.forgetTracks(['a', 'b']);
+    await pause(60);
+    expect(liveUrls.size).toBe(0);
+  });
+
   it('eliminar el tema que suena pasa al siguiente y sigue sonando', async () => {
     controller.playTracks(['a', 'b']);
     await settle();

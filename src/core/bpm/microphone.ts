@@ -136,6 +136,8 @@ export function listenToMicrophone(engine: AudioEngine, range: TempoRange, callb
     context.addEventListener('statechange', () => {
       if (context.state !== 'running') interrupt('ended');
     });
+    // El permiso pudo dejarlo suspendido: con el micrófono abierto, iOS ya permite reanudarlo.
+    void context.resume().catch(() => undefined);
     callbacks.onListening();
   };
 

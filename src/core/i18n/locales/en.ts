@@ -663,6 +663,8 @@ export const en: Translation = {
     creating: 'Preparing the backup: {{done}} of {{total}} songs',
     ready: 'The backup is ready: {{size}}.',
     readyParts: 'The backup is ready: {{size}}. Parts saved: {{saved}} of {{total}}.',
+    skipped_one: '{{count}} song could not be read and was left out of the backup:',
+    skipped_other: '{{count}} songs could not be read and were left out of the backup:',
     partsHint: 'On iPhone it comes in parts so that it fits in memory. Save all of them, one by one, in the same folder.',
     savePart: 'Save part {{part}} of {{total}}',
     savedPart: 'Part {{part}} of {{total}} saved',

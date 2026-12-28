@@ -6,8 +6,8 @@ import { requestPersistence } from '@/core/storage/storage';
 export type BackupState =
   | { step: 'idle' }
   | { step: 'creating' | 'restoring'; done: number; total: number }
-  /** `saved`: las partes que ya se guardaron. */
-  | { step: 'ready'; files: File[]; saved: ReadonlySet<File> }
+  /** `saved`: las partes que ya se guardaron. `skipped`: las canciones que no se pudieron leer. */
+  | { step: 'ready'; files: File[]; skipped: string[]; saved: ReadonlySet<File> }
   | { step: 'restored'; summary: RestoreSummary }
   | { step: 'failed'; reason: BackupFailure | 'unknown' };
 
@@ -31,9 +31,10 @@ async function run(step: 'creating' | 'restoring', work: (onProgress: (done: num
 
 export const startBackup = (): Promise<void> =>
   run('creating', async (onProgress) => {
-    // Lo que sonó hasta recién también tiene que entrar.
-    await practice.save();
-    return { step: 'ready', files: await createBackup(partBytes(), onProgress), saved: new Set() };
+    // Lo que sonó hasta recién también tiene que entrar. Sin espacio no se puede guardar,
+    // y ahí es cuando más falta hace la copia: queda pendiente para el próximo guardado.
+    await practice.save().catch(() => undefined);
+    return { step: 'ready', ...(await createBackup(partBytes(), onProgress)), saved: new Set() };
   });
 
 export const startRestore = (files: readonly File[]): Promise<void> =>

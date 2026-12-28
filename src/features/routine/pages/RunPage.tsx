@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router';
 import { formatTime } from '@/domain/format';
-import { withPlaylistSongs } from '@/domain/routine';
-import { useLibrary, type Library } from '@/features/library';
+import { routineProblems, withPlaylistSongs } from '@/domain/routine';
+import { useLibrary } from '@/features/library';
 import { Button } from '@/ui/Button';
 import { AlertIcon } from '@/ui/icons';
 import { PageHeader } from '@/ui/Page';
@@ -85,9 +85,12 @@ function FailedView({ onLeave }: { onLeave: () => void }) {
   const { t } = useTranslation();
   const { failure, name } = useRoutine((state) => state);
   const library = useLibrary();
+  const draft = useRoutineDraft((state) => state.plan);
   if (!failure) return null;
-  const retry = ({ tracks, folders, collections }: Library) =>
-    routine.start(withPlaylistSongs(useRoutineDraft.getState().plan, folders, collections), name, tracks);
+  const tracks = library?.tracks ?? [];
+  const plan = library && withPlaylistSongs(draft, library.folders, library.collections);
+  // Si después de la falla se borró una canción, empezar no haría nada: se resuelve en la rutina.
+  const blocked = !plan || routineProblems(plan, tracks).length > 0;
   return (
     <div className="max-w-md">
       <PageHeader title={t('routine.failed')} />
@@ -96,7 +99,7 @@ function FailedView({ onLeave }: { onLeave: () => void }) {
         <p>{t(`routine.failures.${failure.kind}`, { title: 'title' in failure ? failure.title : '' })}</p>
       </div>
       <div className="mt-6 flex flex-wrap gap-2">
-        <Button disabled={!library} onClick={() => retry(library!)}>
+        <Button disabled={blocked} onClick={() => routine.start(plan!, name, tracks)}>
           {t('routine.retry')}
         </Button>
         <Button variant="secondary" onClick={onLeave}>

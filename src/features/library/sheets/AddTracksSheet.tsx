@@ -1,10 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { searchTracks, sortByTitle } from '@/domain/library';
 import type { Track } from '@/domain/track';
 import { Button } from '@/ui/Button';
 import { Sheet } from '@/ui/Sheet';
-import { showToast } from '@/ui/toast';
 import { SearchBox } from '../components/SearchBox';
 import { TrackCheck } from '../components/TrackCheck';
 
@@ -24,6 +23,9 @@ export function AddTracksSheet({ title, hint, tracks, emptyText, onAdd, onClose 
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [failed, setFailed] = useState(false);
+  // Sin esto, un doble toque guarda y avisa dos veces.
+  const saving = useRef(false);
   const candidates = sortByTitle(tracks);
   const visible = searchTracks(candidates, query);
   // Una canción puede dejar de estar disponible mientras está marcada.
@@ -36,11 +38,17 @@ export function AddTracksSheet({ title, hint, tracks, emptyText, onAdd, onClose 
   };
 
   const add = async () => {
+    if (saving.current) return;
+    saving.current = true;
+    setFailed(false);
     try {
       await onAdd(ids);
       onClose();
     } catch {
-      showToast(t('track.saveFailed'));
+      // Acá adentro: un aviso general quedaría tapado por el panel.
+      setFailed(true);
+    } finally {
+      saving.current = false;
     }
   };
 
@@ -50,7 +58,14 @@ export function AddTracksSheet({ title, hint, tracks, emptyText, onAdd, onClose 
       onClose={onClose}
       footer={
         ids.length > 0 && (
-          <Button onClick={() => void add()}>{t('collection.addSelected', { count: ids.length })}</Button>
+          <>
+            {failed && (
+              <p role="alert" className="w-full text-sm text-danger">
+                {t('track.saveFailed')}
+              </p>
+            )}
+            <Button onClick={() => void add()}>{t('collection.addSelected', { count: ids.length })}</Button>
+          </>
         )
       }
     >
@@ -63,7 +78,8 @@ export function AddTracksSheet({ title, hint, tracks, emptyText, onAdd, onClose 
           {visible.length === 0 && <p className="text-muted">{t('library.noResults', { query })}</p>}
           <ul>
             {visible.map((track) => (
-              <li key={track.id}>
+              // El margen es para que no se recorte el borde del foco.
+              <li key={track.id} className="-mx-1 px-1 [contain-intrinsic-size:auto_52px] [content-visibility:auto]">
                 <TrackCheck track={track} checked={selected.has(track.id)} onToggle={() => toggle(track.id)} />
               </li>
             ))}

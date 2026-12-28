@@ -74,7 +74,7 @@ export interface RenderDeps {
   getSound(id: BuiltinSoundId): Promise<Blob | null>;
   /** `null`: no se reconocen, y la canción termina como venía pedida. */
   findHighlights(trackId: string): Promise<HighlightMarks | null>;
-  decode(blob: Blob, maxFrames: number, sampleRate: number): Promise<Float32Array<ArrayBuffer>[]>;
+  decode(blob: Blob, maxFrames: number, sampleRate: number, signal: AbortSignal): Promise<Float32Array<ArrayBuffer>[]>;
   createConverter(): PcmConverter;
   availableBytes(): Promise<number | null>;
 }
@@ -171,7 +171,7 @@ async function renderWith(
       const { trackId, title, durationSec } = item;
       const report = (fraction: number) => onProgress({ song, done: (song + fraction) / steps });
       report(0);
-      const decoded = await abortable(signal, decodeSong(trackId, title, toFrames(durationSec), deps));
+      const decoded = await abortable(signal, decodeSong(trackId, title, toFrames(durationSec), signal, deps));
       const frames = decoded[0]!.length;
       danceFrames.push(frames);
       report(0.6);
@@ -185,7 +185,7 @@ async function renderWith(
     }
     let restSoundFailed = false;
     if (hasRestSound) {
-      const decoded = await abortable(signal, decodeRestSound(request.restSound, restFrames, deps));
+      const decoded = await abortable(signal, decodeRestSound(request.restSound, restFrames, signal, deps));
       restSoundFailed = decoded === null;
       if (decoded) {
         const pcm = await abortable(signal, converter.convert({ ...decoded, outputChannels: channels }));
@@ -205,22 +205,26 @@ async function renderWith(
   }
 }
 
-async function decodeSong(trackId: string, title: string, maxFrames: number, deps: RenderDeps) {
+async function decodeSong(trackId: string, title: string, maxFrames: number, signal: AbortSignal, deps: RenderDeps) {
   const blob = await deps.getBlob(trackId);
+  signal.throwIfAborted();
   if (!blob) throw new RenderError({ kind: 'missing', title });
-  const decoded = await deps.decode(blob, maxFrames, RENDER_SAMPLE_RATE).catch(() => []);
+  const decoded = await deps.decode(blob, maxFrames, RENDER_SAMPLE_RATE, signal).catch(() => []);
+  // Cancelada no es ilegible.
+  signal.throwIfAborted();
   if (!decoded[0]?.length) throw new RenderError({ kind: 'undecodable', title });
   return decoded;
 }
 
 /** Un adorno no justifica perder la final: si falta o no se puede leer, `null`. */
-async function decodeRestSound(sound: RestSound, restFrames: number, deps: RenderDeps) {
+async function decodeRestSound(sound: RestSound, restFrames: number, signal: AbortSignal, deps: RenderDeps) {
   if (sound.kind === 'silence') return null;
   try {
     const blob = await (sound.kind === 'builtin' ? deps.getSound(sound.id) : deps.getBlob(sound.trackId));
+    signal.throwIfAborted();
     if (!blob) return null;
     // Una muestra de más alcanza para saber si no entra en el descanso.
-    const decoded = await deps.decode(blob, restFrames + 1, RENDER_SAMPLE_RATE);
+    const decoded = await deps.decode(blob, restFrames + 1, RENDER_SAMPLE_RATE, signal);
     if (!decoded[0]?.length) return null;
     const gain = sound.kind === 'builtin' ? (BUILTIN_SOUNDS.find(({ id }) => id === sound.id)?.gain ?? 1) : 1;
     if (gain !== 1) for (const channel of decoded) channel.forEach((sample, frame) => (channel[frame] = sample * gain));
@@ -230,6 +234,7 @@ async function decodeRestSound(sound: RestSound, restFrames: number, deps: Rende
       fadeFrames: longer ? Math.min(toFrames(REST_FADE_SEC), Math.floor(restFrames / 2)) : 0,
     };
   } catch {
+    signal.throwIfAborted();
     return null;
   }
 }

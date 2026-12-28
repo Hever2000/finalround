@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { setDanceOf } from '@/core/db';
 import type { DanceId } from '@/domain/dances';
@@ -10,6 +10,7 @@ import { showToast } from '@/ui/toast';
 import { AddToCollectionSheet } from '../sheets/AddToCollectionSheet';
 import { DanceSelect } from './DanceSelect';
 import { TrackList, type TrackListProps } from './TrackList';
+import { sameRow } from './TrackRow';
 
 /** Lista de temas que también permite cambiar varios a la vez. */
 export function SelectableTrackList(props: TrackListProps) {
@@ -36,11 +37,14 @@ function TrackSelection({ tracks, onDone }: { tracks: readonly Track[]; onDone: 
   const ids = tracks.filter((track) => selected.has(track.id)).map((track) => track.id);
   const allSelected = ids.length === tracks.length;
 
-  const toggle = (id: string) => {
-    const next = new Set(selected);
-    if (!next.delete(id)) next.add(id);
-    setSelected(next);
-  };
+  // Siempre la misma función: marcar una canción no vuelve a dibujar las demás.
+  const toggle = useCallback((id: string) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }, []);
 
   return (
     <>
@@ -69,23 +73,7 @@ function TrackSelection({ tracks, onDone }: { tracks: readonly Track[]; onDone: 
       </div>
       <ul>
         {tracks.map((track) => (
-          <li key={track.id} className="[contain-intrinsic-size:auto_60px] [content-visibility:auto]">
-            <label className="flex min-h-15 cursor-pointer items-center gap-3">
-              <input
-                type="checkbox"
-                checked={selected.has(track.id)}
-                onChange={() => toggle(track.id)}
-                className="ml-1 size-5 shrink-0 accent-(--action)"
-              />
-              <Artwork track={track} className="size-11" />
-              <span className="min-w-0">
-                <span className="block truncate font-medium">{track.title}</span>
-                <span className="block truncate text-sm text-muted">
-                  {track.danceId ? t(`dances.${track.danceId}`) : t('library.noDance')}
-                </span>
-              </span>
-            </label>
-          </li>
+          <SelectionRow key={track.id} track={track} checked={selected.has(track.id)} onToggle={toggle} />
         ))}
       </ul>
       {sheet === 'dance' && (
@@ -110,12 +98,43 @@ function TrackSelection({ tracks, onDone }: { tracks: readonly Track[]; onDone: 
   );
 }
 
+interface SelectionRowProps {
+  track: Track;
+  checked: boolean;
+  onToggle: (trackId: string) => void;
+}
+
+const SelectionRow = memo(function SelectionRow({ track, checked, onToggle }: SelectionRowProps) {
+  const { t } = useTranslation();
+  return (
+    <li className="[contain-intrinsic-size:auto_60px] [content-visibility:auto]">
+      <label className="flex min-h-15 cursor-pointer items-center gap-3">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={() => onToggle(track.id)}
+          className="ml-1 size-5 shrink-0 accent-(--action)"
+        />
+        <Artwork track={track} className="size-11" />
+        <span className="min-w-0">
+          <span className="block truncate font-medium">{track.title}</span>
+          <span className="block truncate text-sm text-muted">
+            {track.danceId ? t(`dances.${track.danceId}`) : t('library.noDance')}
+          </span>
+        </span>
+      </label>
+    </li>
+  );
+}, sameRow);
+
 function DanceSheet({ trackIds, onClose }: { trackIds: readonly string[]; onClose: (changed: boolean) => void }) {
   const { t } = useTranslation();
-  const [danceId, setDanceId] = useState<DanceId | null>(null);
+  // Sin nada elegido no se guarda: "Sin baile" le quitaría el baile a todas.
+  const [danceId, setDanceId] = useState<DanceId | null>();
   const count = trackIds.length;
 
   const save = async () => {
+    if (danceId === undefined) return;
     try {
       await setDanceOf(trackIds, danceId);
       showToast(t('selection.danceChanged', { count }));
@@ -135,7 +154,9 @@ function DanceSheet({ trackIds, onClose }: { trackIds: readonly string[]; onClos
           <Button variant="secondary" onClick={() => onClose(false)}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={() => void save()}>{t('common.save')}</Button>
+          <Button disabled={danceId === undefined} onClick={() => void save()}>
+            {t('common.save')}
+          </Button>
         </>
       }
     >

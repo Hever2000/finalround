@@ -4,20 +4,29 @@ import { SelectField } from '@/ui/Field';
 
 interface DanceSelectProps {
   label: string;
-  value: DanceId | null;
+  /** `undefined`: todavía no se eligió nada, ni siquiera "Sin baile". */
+  value: DanceId | null | undefined;
   onChange: (danceId: DanceId | null) => void;
   /** Qué significa no elegir. Por defecto, "Sin baile". */
   emptyLabel?: string;
 }
+
+/** Con un valor propio, elegir "Sin baile" es un cambio y se avisa. */
+const UNCHOSEN = 'unchosen';
 
 export function DanceSelect({ label, value, onChange, emptyLabel }: DanceSelectProps) {
   const { t } = useTranslation();
   return (
     <SelectField
       label={label}
-      value={value ?? ''}
+      value={value === undefined ? UNCHOSEN : (value ?? '')}
       onChange={(event) => onChange(isDanceId(event.target.value) ? event.target.value : null)}
     >
+      {value === undefined && (
+        <option value={UNCHOSEN} disabled hidden>
+          —
+        </option>
+      )}
       <option value="">{emptyLabel ?? t('library.noDance')}</option>
       {DISCIPLINES.map((discipline) => (
         <optgroup key={discipline} label={t(`disciplines.${discipline}`)}>

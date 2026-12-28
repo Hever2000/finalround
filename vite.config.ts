@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -27,12 +28,14 @@ function globalHeaders(): Record<string, string> {
  * index.html viejo. Con su huella, esa instalación falla y se reintenta después,
  * en vez de guardar un HTML que apunta a archivos que ya no existen.
  */
-function htmlIntegrity(): string {
-  const html = readFileSync(new URL('./dist/index.html', import.meta.url));
+function htmlIntegrity(outDir: string): string {
+  const html = readFileSync(resolve(outDir, 'index.html'));
   return `sha384-${createHash('sha384').update(html).digest('base64')}`;
 }
 
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
+
+let outDir = '';
 
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version) },
@@ -42,6 +45,12 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    {
+      name: 'out-dir',
+      configResolved({ root, build }) {
+        outDir = resolve(root, build.outDir);
+      },
+    },
     VitePWA({
       // El registro lo hace src/core/pwa/update.ts, que decide cuándo recargar.
       injectRegister: false,
@@ -54,7 +63,7 @@ export default defineConfig({
         // Corre al generar sw.js, con el index.html ya escrito.
         manifestTransforms: [
           (entries) => ({
-            manifest: entries.map((entry) => (entry.url === 'index.html' ? { ...entry, integrity: htmlIntegrity() } : entry)),
+            manifest: entries.map((entry) => (entry.url === 'index.html' ? { ...entry, integrity: htmlIntegrity(outDir) } : entry)),
           }),
         ],
         navigateFallback: '/index.html',

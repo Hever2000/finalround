@@ -23,7 +23,7 @@ export function UpdateBanner() {
   const training = useRoutineActive();
   if (!ready || importing || backingUp || simulating || training) return null;
   return (
-    <div role="status" className="flex min-h-13 items-center justify-between gap-3 bg-raised px-4 py-1 text-sm">
+    <div role="status" className="flex min-h-13 items-center justify-between gap-3 bg-raised py-1 pr-[calc(env(safe-area-inset-right)+1rem)] pl-[calc(env(safe-area-inset-left)+1rem)] text-sm">
       <p>{t(playing ? 'update.waiting' : 'update.ready')}</p>
       {!playing && <Button onClick={() => void applyUpdate()}>{t('update.apply')}</Button>}
     </div>

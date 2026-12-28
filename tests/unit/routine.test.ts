@@ -389,6 +389,21 @@ describe('posición durante la rutina', () => {
     expect(planUpcoming(samba, 0, 10, three, () => 0)).toEqual([]);
     expect(replaceUpcoming(samba, 0, longer).items).toEqual([first, ...longer]);
   });
+
+  it('después de repetir una a mano, lo que completa no repite enseguida la que suena ni la última elegida', () => {
+    const three = [song('a', 'samba', 100), song('b', 'samba', 100), song('c', 'samba', 100)];
+    const samba = planRun({ totalSec: 900, blocks: [{ id: 'samba', kind: 'dance', danceId: 'samba', durationSec: 300 }], customTimes: false }, three, () => 0);
+    const item = (id: string) => ({ ...samba.items.find((other) => other.kind === 'song' && other.song.trackId === id)! });
+    for (const ids of [['a', 'a', 'b'], ['a', 'a', 'b', 'c']]) {
+      const repeated = { ...samba, items: ids.map(item) };
+      for (let step = 0; step < 20; step += 1) {
+        const next = planUpcoming(repeated, 2, 400, three, () => step / 20);
+        const heard = ['b', ...next.map((other) => other.song.trackId)];
+        expect(heard.some((id, index) => id === heard[index + 1])).toBe(false);
+        expect(heard[1]).toBe('c');
+      }
+    }
+  });
 });
 
 const block = (plan: RoutinePlan) => plan.blocks.find(({ id }) => id === 'playlist-m')!;

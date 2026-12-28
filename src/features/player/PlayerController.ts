@@ -91,8 +91,13 @@ export class PlayerController {
     }));
     this.session = deps.engine.acquire('library', {
       onChange: (snapshot) => this.handleChange(snapshot),
-      onEnded: () => this.advance('ended'),
-      onError: (failure) => this.handleFailure(failure),
+      // Mientras se lee el tema elegido, lo que le pase al anterior ya no importa.
+      onEnded: () => {
+        if (!this.loadingTrack) this.advance('ended');
+      },
+      onError: (failure) => {
+        if (!this.loadingTrack) this.handleFailure(failure);
+      },
       onSuspend: (snapshot) => this.handleSuspend(snapshot),
       onResume: () => this.handleResume(),
       onPrevious: () => this.previous(),
@@ -511,6 +516,9 @@ export class PlayerController {
     this.session.clear();
     discard(this.current);
     this.current = null;
+    this.prepareToken += 1;
+    discard(this.upcoming);
+    this.upcoming = null;
     this.store.setState({ status: 'idle', currentTime: 0, duration: 0, notice: null });
   }
 

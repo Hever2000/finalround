@@ -53,7 +53,9 @@ const reply = (status: number) => new Response(null, { status });
 export async function onRequestPost({ request, env }: Context): Promise<Response> {
   if (!env.DB) return reply(503);
   if (request.headers.get('Origin') !== new URL(request.url).origin) return reply(403);
-  const usage = parse(await request.text());
+  // Lo que ya se anuncia largo no se lee.
+  const tooLong = Number(request.headers.get('Content-Length')) > MAX_LENGTH;
+  const usage = tooLong ? null : parse(await request.text());
   const day = new Date().toISOString().slice(0, 10);
   try {
     if (!usage) {
