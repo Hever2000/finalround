@@ -6,6 +6,8 @@
 export interface ZipEntry {
   name: string;
   blob: Blob;
+  /** Si ya se calculó, para no leer el archivo otra vez. */
+  crc?: number;
 }
 
 export interface StoredEntry {
@@ -57,16 +59,15 @@ function writeCommon(view: DataView, offset: number, crc: number, size: number, 
   view.setUint16(offset + 22, nameBytes, true);
 }
 
-export async function createZip(entries: readonly ZipEntry[], onEntry: (done: number) => void = () => undefined): Promise<Blob> {
+export async function createZip(entries: readonly ZipEntry[]): Promise<Blob> {
   if (entries.length > MAX_ENTRIES) throw new RangeError('Demasiados archivos para un ZIP');
   const encoder = new TextEncoder();
   const parts: BlobPart[] = [];
   const index: BlobPart[] = [];
   let offset = 0;
   let indexBytes = 0;
-  for (const [position, { name, blob }] of entries.entries()) {
+  for (const { name, blob, crc = await crc32(blob) } of entries) {
     const nameBytes = encoder.encode(name);
-    const crc = await crc32(blob);
     const local = new DataView(new ArrayBuffer(LOCAL_BYTES));
     local.setUint32(0, LOCAL, true);
     writeCommon(local, 4, crc, blob.size, nameBytes.length);
@@ -79,7 +80,6 @@ export async function createZip(entries: readonly ZipEntry[], onEntry: (done: nu
     index.push(central, nameBytes);
     offset += LOCAL_BYTES + nameBytes.length + blob.size;
     indexBytes += CENTRAL_BYTES + nameBytes.length;
-    onEntry(position + 1);
   }
   if (offset + indexBytes + END_BYTES > MAX_ZIP_BYTES) throw new RangeError('Demasiado grande para un ZIP');
   const end = new DataView(new ArrayBuffer(END_BYTES));

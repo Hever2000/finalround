@@ -1,3 +1,5 @@
+import { decodeInTurn } from '../decodeInTurn';
+
 export type Pcm = Int16Array<ArrayBuffer>[];
 
 /** Un segundo largo por vez, para no trabar la pantalla mientras convierte. */
@@ -7,7 +9,13 @@ const CHUNK = 262_144;
  * Decodifica a la frecuencia del contexto y guarda en 16 bits: la mitad de
  * memoria que los `float` del navegador, que se liberan al salir.
  */
-export async function decodePcm(blob: Blob, sampleRate: number, cancelled: () => boolean): Promise<Pcm | null> {
+export function decodePcm(blob: Blob, sampleRate: number, cancelled: () => boolean): Promise<Pcm | null> {
+  return decodeInTurn(() => decode(blob, sampleRate, cancelled));
+}
+
+async function decode(blob: Blob, sampleRate: number, cancelled: () => boolean): Promise<Pcm | null> {
+  // Pudo cambiar el tema mientras esperaba su turno.
+  if (cancelled()) return null;
   // Fuera del contexto en vivo: así decodifica aunque esté suspendido.
   const audio = await new OfflineAudioContext(2, 1, sampleRate).decodeAudioData(await blob.arrayBuffer());
   const pcm: Pcm = [];

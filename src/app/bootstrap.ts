@@ -42,18 +42,21 @@ export async function bootstrap(): Promise<boolean> {
   onBackupRestored(() => {
     void reloadSettings().catch(() => undefined);
     void initProfile();
+    // La copia pudo decir que una canción que ya estaba es un Paso Doble.
+    scanHighlights();
   });
   if (storageReady) {
     onPlaylistsChanged(() => void player.refreshOrigins());
     scanCovers();
     scanHighlights();
     startUsage();
+    // Al ocultarse, iOS puede cerrar la app sin más avisos. Si no se pudo leer lo
+    // guardado, guardar lo reemplazaría por una cola vacía.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') save();
+    });
+    window.addEventListener('pagehide', save);
   }
-  // Al ocultarse, iOS puede cerrar la app sin más avisos.
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') save();
-  });
-  window.addEventListener('pagehide', save);
 
   if (import.meta.env.PROD) registerServiceWorker();
   return storageReady;

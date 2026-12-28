@@ -1,6 +1,6 @@
 import type { Collection, LegacyCollection } from './collection';
 import { DANCES } from './dances';
-import { upgradeCollections, type Folder } from './folder';
+import { MIGRATED_FOLDER_ID, nextOrder, playlistsOf, upgradeCollections, type Folder } from './folder';
 import { HIGHLIGHT_NUMBERS } from './highlights';
 import { parseHomeItem, type HomeLayout } from './home';
 import { withHighlights, type SavedRoutine } from './routine';
@@ -47,7 +47,24 @@ export interface BackupManifest extends Omit<LibraryData, 'tracks'> {
 }
 
 export function createManifest(data: Omit<BackupManifest, 'format' | 'schemaVersion'>): BackupManifest {
-  return { format: FORMAT, schemaVersion: SCHEMA_VERSION, ...data };
+  return { format: FORMAT, schemaVersion: SCHEMA_VERSION, ...data, ...inFolders(data) };
+}
+
+/**
+ * Una playlist sin carpeta haría rechazar la copia entera al restaurarla. Puede
+ * dejarla una pestaña con una versión anterior de la app. Solo se acomoda en la copia.
+ */
+function inFolders({ folders, collections }: Pick<LibraryData, 'folders' | 'collections'>): Pick<LibraryData, 'folders' | 'collections'> {
+  const ids = new Set(folders.map(({ id }) => id));
+  const loose = collections.filter(({ folderId }) => !ids.has(folderId));
+  if (loose.length === 0) return { folders, collections };
+  const placed = collections.filter(({ folderId }) => ids.has(folderId));
+  const moved = upgradeCollections(loose.map((collection) => ({ ...collection, kind: 'playlist' })));
+  const first = nextOrder(playlistsOf(placed, MIGRATED_FOLDER_ID));
+  return {
+    folders: ids.has(MIGRATED_FOLDER_ID) ? folders : [...folders, ...moved.folders.map((folder) => ({ ...folder, order: nextOrder(folders) }))],
+    collections: [...placed, ...moved.collections.map((collection) => ({ ...collection, order: first + collection.order }))],
+  };
 }
 
 type Row = Record<string, unknown>;
@@ -216,7 +233,9 @@ export function fillMissing(current: Track, saved: Track): Partial<Track> {
 export function backupFileName({ artist, title, mime }: Track, used: Set<string>): string {
   const base = [artist, title].filter(Boolean).join(' - ')
     // oxlint-disable-next-line no-control-regex
-    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 100).trim() || 'audio';
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 100)
+    // El corte puede partir un emoji: esa mitad no se puede escribir en el ZIP, y al restaurar no se encontraría la canción.
+    .replace(/\p{Cs}/gu, '_').trim() || 'audio';
   const extension = mime === 'audio/mpeg' ? 'mp3' : 'wav';
   let name = `${base}.${extension}`;
   for (let copy = 2; used.has(name.toLowerCase()); copy += 1) name = `${base} (${copy}).${extension}`;

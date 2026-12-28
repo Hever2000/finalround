@@ -303,6 +303,8 @@ export class HtmlAudioEngine implements AudioEngine {
     if (this.priming || !this.audio.ended) return;
     // Antes de encadenar: el tema siguiente tiene que arrancar en el elemento, audible.
     this.live?.leave('track');
+    // Elegida mientras entraba el modo en vivo, no llegó al elemento. Terminado, el corte no se oye.
+    if (this.live && this.liveRate === this.rate && this.audio.playbackRate !== this.rate) this.audio.playbackRate = this.rate;
     this.monitor?.end(this.duration);
     this.top?.callbacks.onEnded?.();
     this.emitChange();

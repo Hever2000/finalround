@@ -9,7 +9,7 @@ export function PlayerNotice() {
   if (!notice) return null;
   const title = 'title' in notice ? notice.title || t('player.deletedTrack') : '';
   return (
-    <div role="alert" className="flex items-center gap-3 bg-raised py-1 pr-1 pl-4 text-sm">
+    <div role="alert" className="flex items-center gap-3 bg-raised py-1 pr-[calc(env(safe-area-inset-right)+0.25rem)] pl-[calc(env(safe-area-inset-left)+1rem)] text-sm">
       <AlertIcon className="size-5 shrink-0 text-danger" />
       <p className="flex-1 py-2">{t(`player.notices.${notice.kind}`, { title })}</p>
       <IconButton label={t('common.close')} onClick={() => player.dismissNotice()}>

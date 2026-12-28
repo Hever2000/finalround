@@ -1,11 +1,12 @@
 import Dexie from 'dexie';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WAV_HEADER_BYTES, wavHeader } from '@/core/audio/wav';
 import {
   addRenderPart, createSimulation, db, deleteSimulation, listSimulations, overwriteSimulation, renameSimulation,
 } from '@/core/db';
 import { FinalRoundDatabase } from '@/core/db/database';
 import { clearAbandonedRenders } from '@/core/render';
+import { decodeStart } from '@/core/render/decode';
 import { fadeGain, toPcm16 } from '@/core/render/pcm';
 import { RENDER_SAMPLE_RATE, estimateBytes, renderSimulation, type RenderDeps, type RenderRequest, type RenderedSimulation } from '@/core/render/renderSimulation';
 import { applyDurationToAll, createSetup, type RestSound, type SimulationSetup } from '@/domain/simulation';
@@ -92,8 +93,16 @@ describe('render', () => {
     restSec,
     restSound: { kind: 'silence' },
   });
-  const run = (input: RenderRequest, overrides?: Partial<RenderDeps>, signal = new AbortController().signal) =>
-    renderSimulation(input, signal, undefined, deps(overrides));
+  const made: RenderedSimulation[] = [];
+  const run = async (input: RenderRequest, overrides?: Partial<RenderDeps>, signal = new AbortController().signal) => {
+    const render = await renderSimulation(input, signal, undefined, deps(overrides));
+    made.push(render);
+    return render;
+  };
+  // Como la app: un render que no se suelta deja tomado el candado (Node 24 ya lo tiene).
+  afterEach(async () => {
+    await Promise.all(made.splice(0).map((render) => render.discard()));
+  });
 
   beforeEach(() => {
     decoding = 0;
@@ -242,6 +251,29 @@ describe('render', () => {
     expect(offline.restSoundFailed).toBe(true);
   });
 
+  it('cancelar mientras se lee o se decodifica el sonido es cancelar, no un sonido que falta', async () => {
+    const reading = new AbortController();
+    const decode = vi.fn(deps().decode);
+    const getSound = async () => {
+      reading.abort();
+      return new Blob(['c']);
+    };
+    await expect(run(withSound(1, { kind: 'builtin', id: 'applause' }), { getSound, decode }, reading.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const songs = withSound(1, { kind: 'silence' }).songs.length;
+    expect(decode).toHaveBeenCalledTimes(songs);
+
+    const midway = new AbortController();
+    const interrupted = vi.fn<RenderDeps['decode']>(async (...args) => {
+      if (interrupted.mock.calls.length <= songs) return deps().decode(...args);
+      midway.abort();
+      throw new DOMException('', 'EncodingError');
+    });
+    await expect(run(withSound(1, { kind: 'track', trackId: 'c' }), { decode: interrupted }, midway.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(interrupted).toHaveBeenCalledTimes(songs + 1);
+    expect(await db.renderParts.count()).toBe(0);
+  });
+
   it('sin descansos no busca el sonido', async () => {
     const getSound = vi.fn(async () => null);
     const render = await run(withSound(0, { kind: 'builtin', id: 'applause' }), { getSound });
@@ -288,6 +320,48 @@ describe('render', () => {
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
     expect(await db.renderParts.count()).toBe(0);
     expect(closed).toBe(1);
+  });
+
+  it('cancelada mientras se lee el archivo, no lo decodifica', async () => {
+    const abort = new AbortController();
+    const decode = vi.fn<RenderDeps['decode']>(async () => [constant(10, 0.5)]);
+    const reads: ((blob: Blob) => void)[] = [];
+    const getBlob = vi.fn(() => new Promise<Blob>((resolve) => void reads.push(resolve)));
+    const pending = run(request(['a'], 0), { getBlob, decode }, abort.signal);
+    await vi.waitFor(() => expect(getBlob).toHaveBeenCalled());
+    abort.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    reads[0]!(new Blob(['a']));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(decode).not.toHaveBeenCalled();
+  });
+
+  it('cancelada mientras espera su turno, deja pasar a la siguiente sin decodificar', async () => {
+    const turns: (() => void)[] = [];
+    const decodeAudioData = vi.fn(() => new Promise((resolve) => {
+      turns.push(() => resolve({ length: 1, numberOfChannels: 1, getChannelData: () => constant(1, 0.5) }));
+    }));
+    vi.stubGlobal('OfflineAudioContext', function OfflineAudioContext() {
+      return { decodeAudioData };
+    });
+    try {
+      const abort = new AbortController();
+      const { signal } = new AbortController();
+      const first = decodeStart(new Blob(['a']), 1, 1, signal);
+      const second = decodeStart(new Blob(['b']), 1, 1, abort.signal);
+      const third = decodeStart(new Blob(['c']), 1, 1, signal);
+      abort.abort();
+      await vi.waitFor(() => expect(turns).toHaveLength(1));
+      turns[0]!();
+      await first;
+      await expect(second).rejects.toMatchObject({ name: 'AbortError' });
+      await vi.waitFor(() => expect(turns).toHaveLength(2));
+      turns[1]!();
+      await third;
+      expect(decodeAudioData).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('al abrir la app se borran los restos de un cierre inesperado', async () => {

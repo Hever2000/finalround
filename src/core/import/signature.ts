@@ -5,6 +5,9 @@ export const MIME_BY_FORMAT: Record<AudioFormat, string> = { mp3: 'audio/mpeg', 
 /** Bytes que se revisan en busca del primer frame MP3 tras la etiqueta ID3. */
 const SCAN_BYTES = 8192;
 
+/** Algunos programas agregan una etiqueta ID3 sin sacar la anterior. */
+const MAX_TAGS = 4;
+
 const ascii = (bytes: Uint8Array, start: number, length: number): string =>
   String.fromCharCode(...bytes.subarray(start, start + length));
 
@@ -35,9 +38,13 @@ export async function detectFormat(file: Blob): Promise<AudioFormat | null> {
   if (isMp3Frame(head, 0)) return 'mp3';
   if (ascii(head, 0, 3) !== 'ID3') return null;
 
-  // El tamaño ID3v2 usa 7 bits por byte.
-  const tagSize = head.subarray(6, 10).reduce((size, byte) => (size << 7) | (byte & 0x7f), 0);
-  const audioStart = 10 + tagSize;
+  let audioStart = 0;
+  let tag = head;
+  for (let tags = 0; tags < MAX_TAGS && ascii(tag, 0, 3) === 'ID3'; tags += 1) {
+    // El tamaño ID3v2 usa 7 bits por byte.
+    audioStart += 10 + tag.subarray(6, 10).reduce((size, byte) => (size << 7) | (byte & 0x7f), 0);
+    tag = new Uint8Array(await file.slice(audioStart, audioStart + 10).arrayBuffer());
+  }
   const body = new Uint8Array(await file.slice(audioStart, audioStart + SCAN_BYTES).arrayBuffer());
   return containsMp3Frame(body) ? 'mp3' : null;
 }

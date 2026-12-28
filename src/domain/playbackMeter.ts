@@ -34,6 +34,8 @@ export class PlaybackMeter {
   private counted = 0;
   /** Segundos de música oídos de cada tramo del archivo. */
   private readonly heard = new Map<number, number>();
+  /** Instante en que se oyó lo último. */
+  private heardAt: number | null = null;
   private readonly played = new Set<number>();
   /** Tramos que la persona adelantó. */
   private readonly skipped = new Set<number>();
@@ -74,7 +76,7 @@ export class PlaybackMeter {
   /** Llegó al final. Lo que suene después, aunque sea lo mismo, es otra reproducción. */
   end(duration: number): void {
     this.update(duration, false, this.rate);
-    if (this.source?.content?.isFinal && !this.missedDance) this.sink.finalDone(this.now());
+    if (this.source?.content?.isFinal && !this.missedDance) this.sink.finalDone(this.heardAt ?? this.now());
     this.reset();
   }
 
@@ -97,6 +99,7 @@ export class PlaybackMeter {
   private reset(): void {
     this.sounding = false;
     this.heard.clear();
+    this.heardAt = null;
     this.played.clear();
     this.skipped.clear();
   }
@@ -122,7 +125,8 @@ export class PlaybackMeter {
   private attribute(from: number, seconds: number, now: number): void {
     const { rate, clock, segments } = this;
     const length = seconds * rate;
-    const clockAt = (position: number) => clock + ((position - from) / length) * (now - clock);
+    // Sonó seguido desde el último aviso: si la página estuvo congelada, `now` puede ser del día siguiente.
+    const clockAt = (position: number) => Math.min(now, clock + ((position - from) / rate) * 1000);
     segments.forEach(({ song, startSec, endSec }, index) => {
       if (!song) return;
       // La duración informada de un MP3 puede quedarse corta: el último tramo no tiene fin.
@@ -132,6 +136,7 @@ export class PlaybackMeter {
       this.sink.heard(song, (end - start) / rate, clockAt(start), clockAt(end));
       const total = (this.heard.get(index) ?? 0) + end - start;
       this.heard.set(index, total);
+      this.heardAt = clockAt(end);
       const enough = Math.min(MIN_PLAY_SEC, (endSec - startSec) / 2 || MIN_PLAY_SEC);
       if (total < enough || this.played.has(index)) return;
       this.played.add(index);

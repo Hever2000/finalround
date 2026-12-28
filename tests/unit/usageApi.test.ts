@@ -75,6 +75,14 @@ test.each([
   expect(rows()).toEqual([]);
 });
 
+test('un cuerpo que se anuncia largo se rechaza sin leerlo', async () => {
+  const request = new Request(`${SITE}/api/usage`, { method: 'POST', headers: { Origin: SITE, 'Content-Length': '513' }, body: JSON.stringify(valid) });
+  const text = vi.spyOn(request, 'text');
+  expect((await onRequestPost({ request, env: { DB } })).status).toBe(400);
+  expect(text).not.toHaveBeenCalled();
+  expect(rows()).toEqual([]);
+});
+
 test('rechaza otro origen, o ninguno', async () => {
   expect((await send(valid, { origin: 'https://otro.example' })).status).toBe(403);
   expect((await send(valid, { origin: null })).status).toBe(403);

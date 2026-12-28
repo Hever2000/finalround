@@ -10,15 +10,24 @@ import {
   loadSettings, moveCollection, saveProfile, saveSettings,
 } from '@/core/db';
 import { SCHEMA_VERSION } from '@/domain/backup';
+import type { Collection } from '@/domain/collection';
 import { createSetup } from '@/domain/simulation';
 import type { Workout } from '@/domain/workout';
+import { startBackup, useBackupStore } from '@/features/settings/backupStore';
 import { makeTrack, withMarks } from '../helpers/tracks';
 
+const savePractice = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('@/core/practice', () => ({ practice: { save: savePractice } }));
+
+const backupFiles = async (...args: Parameters<typeof createBackup>) => (await createBackup(...args)).files;
 const clear = () => Promise.all(db.tables.map((table) => table.clear()));
 const read = () => Promise.all([db.tracks, db.folders, db.collections, db.simulations, db.routines, db.workouts].map((table) => table.toArray()));
 const lists = () => Promise.all([db.folders.toArray(), db.collections.toArray()]);
 const bytes = async (blob: Blob | null) => new Uint8Array(await blob!.arrayBuffer());
 const audio = (text: string) => new Blob([text], { type: 'audio/mpeg' });
+/** Un `Blob` guardado cuyo contenido se perdió: la fila está, pero leerla falla. */
+const unreadable = (type: string) =>
+  Object.assign(new Blob(['x'], { type }), { slice: () => ({ arrayBuffer: () => Promise.reject(new DOMException('', 'NotReadableError')) }) });
 
 const workout: Workout = {
   id: 'w', startedAt: 5, day: '2026-12-20', source: 'library', totalSec: 60, dances: { samba: 60 },
@@ -60,6 +69,12 @@ async function withManifest(file: Blob, edit: (manifest: Editable) => void): Pro
   return createZip([...entries].map(([name, { blob }]) => ({ name, blob: name === 'finalround.json' ? new Blob([JSON.stringify(manifest)]) : blob })));
 }
 
+const breakAudio = (ids: readonly string[]) => {
+  const get = db.audioFiles.get.bind(db.audioFiles) as (id: string) => Promise<unknown>;
+  vi.spyOn(db.audioFiles, 'get').mockImplementation(((id: string) =>
+    ids.includes(id) ? Promise.resolve({ trackId: id, blob: unreadable('audio/mpeg') }) : get(id)) as never);
+};
+
 /** Lo que escribía la 0.6.0 y las anteriores: listas sueltas, sin carpetas ni portadas. */
 function asLegacy(manifest: Editable, version: number) {
   manifest.schemaVersion = version;
@@ -75,7 +90,7 @@ function asLegacy(manifest: Editable, version: number) {
 const inParts = async () => {
   await seed();
   const before = await read();
-  const parts = await createBackup(12);
+  const parts = await backupFiles(12);
   await clear();
   return { before, parts };
 };
@@ -138,7 +153,7 @@ describe('copia de seguridad', () => {
   it('conserva el Highlight elegido, pero vuelve a buscar los de cada canción', async () => {
     await addTrack(withMarks(makeTrack({ id: 'p', danceId: 'pasoDoble', fingerprint: 'fp' }), 80), audio('paso'), null);
     await db.simulations.add({ id: 's', name: 'Final', setup: { ...createSetup('latin'), highlight: 3 }, createdAt: 1, updatedAt: 1 });
-    const [file] = (await createBackup()) as [File];
+    const [file] = (await backupFiles()) as [File];
     await clear();
     await restoreBackup([file]);
     expect((await db.simulations.get('s'))?.setup.highlight).toBe(3);
@@ -155,7 +170,7 @@ describe('copia de seguridad', () => {
     };
     await db.routines.update('r', { plan: { totalSec: 900, customTimes: true, blocks: [block] } });
     const before = await read();
-    const [file] = (await createBackup()) as [File];
+    const [file] = (await backupFiles()) as [File];
     await clear();
     await restoreBackup([file]);
     expect(await read()).toEqual(before);
@@ -167,7 +182,7 @@ describe('copia de seguridad', () => {
 
   it('acepta una copia de la versión anterior, con el 2.º Highlight', async () => {
     await seed();
-    const [file] = (await createBackup()) as [File];
+    const [file] = (await backupFiles()) as [File];
     const old = await withManifest(file, (manifest) => {
       asLegacy(manifest, 6);
       delete manifest.simulations[0].setup.highlight;
@@ -179,7 +194,7 @@ describe('copia de seguridad', () => {
 
   it.each([6, 7])('las listas sueltas de una copia de la versión %i entran en carpetas, y repetirla no las duplica', async (version) => {
     await seed();
-    const old = await withManifest((await createBackup())[0]!, (manifest) => asLegacy(manifest, version));
+    const old = await withManifest((await backupFiles())[0]!, (manifest) => asLegacy(manifest, version));
     await clear();
     await restoreBackup([old]);
     const expected = [
@@ -200,7 +215,7 @@ describe('copia de seguridad', () => {
 
   it('una playlist que se movió queda donde está, y no vuelve vacía la carpeta que se borró', async () => {
     await seed();
-    const [file] = (await createBackup()) as [File];
+    const [file] = (await backupFiles()) as [File];
     const { id } = (await db.collections.toArray())[0]!;
     const folder = await createFolder('Otra');
     await moveCollection(id, folder);
@@ -212,7 +227,7 @@ describe('copia de seguridad', () => {
 
   it('lo que se suma va después de las carpetas que ya hay', async () => {
     await seed();
-    const [file] = (await createBackup()) as [File];
+    const [file] = (await backupFiles()) as [File];
     await clear();
     await createFolder('Tango');
     await restoreBackup([file]);
@@ -221,7 +236,7 @@ describe('copia de seguridad', () => {
 
   it('devuelve las portadas elegidas y el orden de Inicio, sin pisar los de ahora', async () => {
     await seed();
-    const [file] = (await createBackup()) as [File];
+    const [file] = (await backupFiles()) as [File];
     const { id } = (await db.collections.toArray())[0]!;
     await clear();
     await restoreBackup([file]);
@@ -241,7 +256,7 @@ describe('copia de seguridad', () => {
     await seed();
     const before = await read();
     const progress = vi.fn();
-    const [file] = (await createBackup(undefined, progress)) as [File];
+    const [file] = (await backupFiles(undefined, progress)) as [File];
     expect(progress).toHaveBeenLastCalledWith(2, 2);
     expect(file.name).toMatch(/^FinalRound-\d{4}-\d\d-\d\d\.zip$/);
 
@@ -293,22 +308,112 @@ describe('copia de seguridad', () => {
     await addTrack(makeTrack({ id: 'a', title: 'A/B: ¿sí?', artist: 'X', mime: 'audio/mpeg', fingerprint: '1' }), audio('1'), null);
     await addTrack(makeTrack({ id: 'b', title: 'Tema', fingerprint: '2' }), audio('2'), null);
     await addTrack(makeTrack({ id: 'c', title: 'TEMA', fingerprint: '3' }), audio('3'), null);
-    const names = [...(await readZip((await createBackup())[0]!))!.keys()];
+    const names = [...(await readZip((await backupFiles())[0]!))!.keys()];
     expect(names.toSorted()).toEqual(['finalround.json', 'musica/TEMA (2).wav', 'musica/Tema.wav', 'musica/X - A_B_ ¿sí_.mp3']);
   });
 
   it('un tema sin audio no impide hacer la copia', async () => {
     await seed();
     await db.audioFiles.delete('b');
-    const [file] = (await createBackup()) as [File];
+    const [file] = (await backupFiles()) as [File];
     await clear();
     expect(await restoreBackup([file])).toMatchObject({ added: 1 });
     expect((await db.collections.toArray())[0]!.trackIds).toEqual(['a']);
   });
 
+  describe('lo que no se puede leer', () => {
+    beforeEach(() => () => vi.restoreAllMocks());
+
+    it('una canción queda afuera, se dice cuál, y el resto se copia', async () => {
+      await seed();
+      breakAudio(['a']);
+      const progress = vi.fn();
+      const { files, skipped } = await createBackup(undefined, progress);
+      expect(skipped).toEqual(['Samba']);
+      expect(progress).toHaveBeenLastCalledWith(2, 2);
+      expect([...(await readZip(files[0]!))!.keys()].filter((name) => name.startsWith('musica/'))).toEqual(['musica/Rumba.mp3']);
+      vi.restoreAllMocks();
+      await clear();
+      expect(await restoreBackup(files)).toEqual({ added: 1, existing: 0, damaged: 0, missing: 0 });
+    });
+
+    it('si no se pudo leer ninguna canción, no ofrece una copia vacía', async () => {
+      await seed();
+      breakAudio(['a', 'b']);
+      await expect(createBackup()).rejects.toThrow();
+    });
+
+    it('ni la foto ni una portada impiden la copia', async () => {
+      await seed();
+      const [cover] = await listPlaylistCovers();
+      vi.spyOn(db.playlistCovers, 'toArray').mockResolvedValue([{ ...cover!, image: unreadable('image/jpeg') }]);
+      const get = db.settings.get.bind(db.settings) as (key: string) => Promise<unknown>;
+      vi.spyOn(db.settings, 'get').mockImplementation(((key: string) =>
+        key === 'profile' ? Promise.resolve({ key, value: { name: 'Ana', description: '', photo: unreadable('image/jpeg') } }) : get(key)) as never);
+      const { files, skipped } = await createBackup();
+      expect(skipped).toEqual([]);
+      vi.restoreAllMocks();
+      await clear();
+      expect(await restoreBackup(files)).toMatchObject({ added: 2 });
+      expect(await loadProfile()).toMatchObject({ name: 'Ana', photo: null });
+      expect(await listPlaylistCovers()).toEqual([]);
+    });
+  });
+
+  it('sin espacio para guardar lo practicado, igual se puede hacer la copia', async () => {
+    await seed();
+    vi.stubGlobal('navigator', { userAgent: 'Android', maxTouchPoints: 5 });
+    savePractice.mockRejectedValueOnce(new DOMException('', 'QuotaExceededError'));
+    await startBackup();
+    vi.unstubAllGlobals();
+    expect(useBackupStore.getState().state).toMatchObject({ step: 'ready', skipped: [] });
+  });
+
+  describe('un emoji justo en el corte del nombre', () => {
+    const title = `${'x'.repeat(99)}😀 fin`;
+    beforeEach(() => addTrack(makeTrack({ id: 'a', title, mime: 'audio/mpeg', fingerprint: 'fa' }), audio('a'), null));
+
+    it('no deja la canción sin restaurar', async () => {
+      const files = await backupFiles();
+      await clear();
+      expect(await restoreBackup(files)).toEqual({ added: 1, existing: 0, damaged: 0, missing: 0 });
+      expect((await db.tracks.get('a'))?.title).toBe(title);
+    });
+
+    it('tampoco en una copia de la 0.8.1 o anterior', async () => {
+      const entries = (await readZip((await backupFiles())[0]!))!;
+      const manifest = JSON.parse(await entries.get('finalround.json')!.blob.text());
+      // Lo que quedaba en los datos; en el ZIP, `TextEncoder` lo escribe como U+FFFD.
+      manifest.tracks[0].file = `musica/${title.slice(0, 100)}.mp3`;
+      const old = await createZip([
+        { name: manifest.tracks[0].file, blob: audio('a') },
+        { name: 'finalround.json', blob: new Blob([JSON.stringify(manifest)]) },
+      ]);
+      expect((await readZip(old))!.has(manifest.tracks[0].file)).toBe(false);
+      await clear();
+      expect(await restoreBackup([old])).toEqual({ added: 1, existing: 0, damaged: 0, missing: 0 });
+    });
+  });
+
+  it('una playlist que quedó sin carpeta entra en la copia, y la base no se toca', async () => {
+    await seed();
+    const loose = { id: 'vieja', kind: 'playlist', name: 'Ronda', trackIds: ['a'], createdAt: 1, updatedAt: 1 };
+    await db.collections.bulkAdd([loose as unknown as Collection, { ...loose, id: 'otra', name: 'Vals', folderId: 'borrada', order: 0 } as Collection]);
+    const before = await lists();
+    const files = await backupFiles();
+    expect(await lists()).toEqual(before);
+    await clear();
+    await restoreBackup(files);
+    expect(await listFolders()).toMatchObject([{ name: 'Shows', order: 0 }, { id: 'folder:migrated', name: '', order: 1 }]);
+    expect(await db.collections.where('folderId').equals('folder:migrated').toArray()).toEqual([
+      { id: 'otra', folderId: 'folder:migrated', name: 'Vals', trackIds: ['a'], order: 1, createdAt: 1, updatedAt: 1 },
+      { id: 'vieja', folderId: 'folder:migrated', name: 'Ronda', trackIds: ['a'], order: 0, createdAt: 1, updatedAt: 1 },
+    ]);
+  });
+
   it('restaurar dos veces no duplica nada', async () => {
     await seed();
-    const [file] = (await createBackup()) as [File];
+    const [file] = (await backupFiles()) as [File];
     expect(await restoreBackup([file])).toEqual({ added: 0, existing: 2, damaged: 0, missing: 0 });
     for (const [table, count] of [[db.tracks, 2], [db.folders, 1], [db.collections, 1], [db.playlistCovers, 1], [db.simulations, 1], [db.routines, 1], [db.workouts, 1]] as const) {
       expect(await table.count(), table.name).toBe(count);
@@ -317,7 +422,7 @@ describe('copia de seguridad', () => {
 
   it('si la canción ya se volvió a importar, completa lo que falta y las listas apuntan a ella', async () => {
     await seed();
-    const [file] = (await createBackup()) as [File];
+    const [file] = (await backupFiles()) as [File];
     await clear();
     await addTrack(makeTrack({ id: 'nueva', title: 'Mi título', danceId: null, fingerprint: 'fa' }), audio('audio de a'), null);
     expect(await restoreBackup([file])).toEqual({ added: 1, existing: 1, damaged: 0, missing: 0 });
@@ -330,7 +435,7 @@ describe('copia de seguridad', () => {
 
   it('no pisa lo que ya se eligió en este dispositivo', async () => {
     await seed();
-    const [file] = (await createBackup()) as [File];
+    const [file] = (await backupFiles()) as [File];
     await saveSettings({ language: 'en', theme: 'dark' });
     await saveProfile({ name: 'Otra', description: '', photo: null });
     await db.tracks.update('a', { danceId: 'jive', bpm: 40 });
@@ -346,7 +451,7 @@ describe('copia de seguridad', () => {
 
   it('una canción dañada se saltea y el resto se restaura', async () => {
     await seed();
-    const data = await bytes((await createBackup())[0]!);
+    const data = await bytes((await backupFiles())[0]!);
     const at = Buffer.from(data).indexOf('audio de a');
     data[at] = 0;
     await clear();
@@ -356,7 +461,7 @@ describe('copia de seguridad', () => {
 
   it('rechaza lo que no es una copia sin tocar la biblioteca', async () => {
     await seed();
-    const [file] = (await createBackup()) as [File];
+    const [file] = (await backupFiles()) as [File];
     await clear();
     const bad = [
       new Blob(['cualquier cosa']),
@@ -386,13 +491,13 @@ describe('copia de seguridad', () => {
 
   it('una copia de una versión más nueva pide actualizar', async () => {
     await seed();
-    const file = await withManifest((await createBackup())[0]!, (manifest) => (manifest.schemaVersion += 1));
+    const file = await withManifest((await backupFiles())[0]!, (manifest) => (manifest.schemaVersion += 1));
     await expect(restoreBackup([file])).rejects.toMatchObject({ reason: 'newer' });
   });
 
   it('sin lugar para la música que falta, avisa antes de empezar', async () => {
     await seed();
-    const [file] = (await createBackup()) as [File];
+    const [file] = (await backupFiles()) as [File];
     await clear();
     await expect(restoreBackup([file], undefined, async () => 5)).rejects.toMatchObject({ reason: 'quota' });
     expect(await db.tracks.count()).toBe(0);
@@ -400,7 +505,7 @@ describe('copia de seguridad', () => {
 
   it('avisa que cambiaron las preferencias', async () => {
     await seed();
-    const [file] = (await createBackup()) as [File];
+    const [file] = (await backupFiles()) as [File];
     const listener = vi.fn();
     const stop = onBackupRestored(listener);
     await restoreBackup([file]);

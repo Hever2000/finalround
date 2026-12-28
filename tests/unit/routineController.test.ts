@@ -357,6 +357,32 @@ describe('el tiempo sigue aunque la música no', () => {
     expect(state()).toMatchObject({ phase: 'running', playing: true });
   });
 
+  it('un archivo más largo que lo anotado al importar no estira la actividad: termina con fade', async () => {
+    getBlob.mockImplementation(async (id) => named(id, 160));
+    await startDances(100);
+    const before = sounding();
+    play(1);
+    await settle();
+    expect(render.mock.lastCall![0].songs[0]!.playsSec).toBe(100);
+    play(92);
+    expect(sounding()).toBe(`corte-${before}`);
+    await settle();
+    playOut();
+    await settle();
+    expect(current().block).toBe(1);
+    expect(clock).toBe(1_000_000 + 100_000);
+  });
+
+  it('si el tiempo se cumplió con la app suspendida, termina sin buscar archivos ya soltados', async () => {
+    const createSource = vi.spyOn(engine, 'createSource');
+    controller.start(lasting(toggleDance(createRoutine(), 'samba', danceTracks), 300), null, danceTracks);
+    await settle();
+    clock += 3_600_000;
+    audio.finish();
+    expect(state().phase).toBe('finished');
+    expect(createSource.mock.calls.every(([blob]) => blob instanceof Blob)).toBe(true);
+  });
+
   it('en una final la pausa frena todo', async () => {
     await start(plan);
     controller.skipBlock();
@@ -549,6 +575,45 @@ describe('tiempo de lo salteado', () => {
     controller.skipBlock();
     expect(state().run.blockSec).toEqual([100, 500]);
     expect(audio.paused).toBe(true);
+  });
+
+  it('saltar o volver mientras se prepara la canción que sigue no deja la música en pausa', async () => {
+    // Duran menos que lo anotado: al terminar la primera falta música, y grabarla no termina nunca.
+    getBlob.mockImplementation(async (id) => named(id, 60));
+    await startDances(100);
+    render.mockImplementation(() => new Promise(() => undefined));
+    const first = sounding();
+    playOut();
+    expect(audio.paused).toBe(true);
+    controller.restartBlock();
+    expect(sounding()).toBe(first);
+    expect(state()).toMatchObject({ playing: true, blockElapsedSec: 0 });
+    await settle();
+    playOut();
+    expect(audio.paused).toBe(true);
+    controller.skipBlock();
+    expect(sounding()).toMatch(/^chaChaCha/);
+    expect(audio.paused).toBe(false);
+  });
+
+  it('reproducir mientras se prepara la canción que sigue no repite la que terminó', async () => {
+    getBlob.mockImplementation(async (id) => named(id, 60));
+    await startDances(100);
+    const prepare = render.getMockImplementation()!;
+    const pending: (() => void)[] = [];
+    render.mockImplementation(async (request, signal) => {
+      await new Promise<void>((resolve) => void pending.push(resolve));
+      return prepare(request, signal);
+    });
+    playOut();
+    await settle();
+    const { length } = audio.playCalls;
+    controller.toggle();
+    expect(audio.playCalls).toHaveLength(length);
+    pending.forEach((resolve) => resolve());
+    await settle();
+    expect(state()).toMatchObject({ playing: true, itemIndex: 1 });
+    expect(current().block).toBe(0);
   });
 
   it('una canción borrada mientras tanto no lo frena', async () => {

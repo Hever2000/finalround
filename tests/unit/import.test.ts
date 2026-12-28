@@ -32,6 +32,12 @@ describe('firma', () => {
     const tagSize = 10 + ((mp3[8]! << 7) | mp3[9]!);
     expect(await detectFormat(new Blob([mp3.slice(tagSize)]))).toBe('mp3');
   });
+  it('reconoce un MP3 con dos etiquetas ID3 seguidas, y no sigue una cadena sin fin', async () => {
+    const withCover = id3Tag('Tema', { data: new Uint8Array(20_000) });
+    const double = new Blob([id3Tag('Otra'), retag(mp3, withCover)]);
+    expect(await detectFormat(double)).toBe('mp3');
+    expect(await detectFormat(new Blob([withCover, withCover, withCover, withCover, double]))).toBeNull();
+  });
   it('rechaza lo que no es audio admitido', async () => {
     const adts = new Uint8Array([0xff, 0xf1, 0x50, 0x80, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(await detectFormat(new Blob([adts]))).toBeNull();

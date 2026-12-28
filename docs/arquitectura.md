@@ -69,7 +69,7 @@ Base `finalround`, versión 8 (`src/core/db/database.ts`).
 - Al importar sin elegir baile, `domain/detectDance.ts` lo toma del título y, si no dice nada, del nombre del archivo. Si nombra dos o más, queda `null`. `organizeByTitle` hace lo mismo, solo por título, con lo que está sin clasificar.
 - No hay índices únicos, salvo las claves primarias, por un fallo de WebKit ya documentado. Los duplicados se detectan por huella (tamaño más tres muestras del archivo).
 - Para cambiar el esquema se agrega otra versión; las anteriores no se modifican. La 2 y la 3 solo suman una tabla cada una. `tests/unit/covers.test.ts` y `e2e/artwork.spec.ts` abren una base de la versión 2 y comprueban que todo sigue ahí. La 6 agrega a cada entrenamiento su día y de dónde salió; los anteriores quedan sin canciones, porque ese dato no se guardaba (`tests/unit/routineStorage.test.ts`). La 7 pone el 2.º Highlight en las finales ya guardadas, sueltas o dentro de una rutina. La 8 pone cada lista suelta dentro de una carpeta (`e2e/upgrade.spec.ts` abre una base de la versión 7).
-- **No hay vuelta atrás:** la 0.6.0 no puede abrir una base de la versión 8. Un problema se corrige con otra versión, no publicando la anterior.
+- **No hay vuelta atrás:** una versión anterior de la app no falla con una base más nueva, y ese es el riesgo. Dexie 4.4.7, ante el `VersionError`, la abre igual, le repone los índices que espera y escribe con el formato viejo: la 0.6.0 guardaría playlists sin carpeta. Pasa lo mismo con una pestaña que quedó sin actualizar. Un problema se corrige con otra versión, no publicando la anterior.
 
 ### Carpetas y playlists propias
 

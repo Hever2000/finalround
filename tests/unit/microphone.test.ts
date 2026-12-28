@@ -95,6 +95,18 @@ it('pausa la música antes de pedir permiso y pide el audio sin filtros', async 
   expect(FakeContext.last.close).toHaveBeenCalledOnce();
 });
 
+it('reanuda el contexto otra vez con el micrófono ya abierto, y no depende de que se pueda', async () => {
+  vi.stubGlobal('AudioContext', class extends FakeContext {
+    override resume = vi.fn(async () => Promise.reject(new Error('suspendido')));
+  });
+  start();
+  expect(FakeContext.last.resume).toHaveBeenCalledOnce();
+  await settle();
+  expect(FakeContext.last.resume).toHaveBeenCalledTimes(2);
+  expect(callbacks.onListening).toHaveBeenCalledOnce();
+  expect(callbacks.onFailure).not.toHaveBeenCalled();
+});
+
 it('si se cancela mientras el navegador pregunta, suelta el micrófono al llegar', async () => {
   const session = start();
   session.stop();

@@ -43,6 +43,20 @@ export function BackupSection() {
           {state.summary.damaged > 0 && <p>{t('backup.damaged', { total: state.summary.damaged })}</p>}
         </div>
       )}
+      {state.step === 'ready' && state.skipped.length > 0 && (
+        <div role="alert" className="mt-3 rounded-md bg-surface p-4 text-sm">
+          <p className="font-medium">{t('backup.skipped', { count: state.skipped.length })}</p>
+          <ul className="mt-1">
+            {state.skipped.map((title, index) => (
+              // Puede haber dos canciones con el mismo título; la lista no cambia.
+              // oxlint-disable-next-line react/no-array-index-key
+              <li key={index} className="truncate">
+                {title}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {state.step === 'ready' ? (
         <SaveParts files={state.files} saved={state.saved} />
       ) : (

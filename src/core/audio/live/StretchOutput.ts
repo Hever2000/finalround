@@ -33,7 +33,6 @@ export class StretchOutput implements LiveOutput {
   private stretch: Promise<StretchNode> | null = null;
   private node: StretchNode | null = null;
   private readonly clock = new RateClock();
-  private decoding: Promise<unknown> = Promise.resolve();
   private loadToken = 0;
   private volume = 1;
   /** Alguien quiere el contexto en marcha. */
@@ -63,11 +62,8 @@ export class StretchOutput implements LiveOutput {
     const cancelled = () => token !== this.loadToken;
     const { context } = this;
     if (!context) return false;
-    // Una decodificación no se puede interrumpir: la siguiente espera, para no sumar dos en memoria.
-    const run = this.decoding.then(() => (cancelled() ? null : decodePcm(blob, context.sampleRate, cancelled)));
-    this.decoding = run.catch(() => undefined);
     try {
-      const [pcm, node] = await Promise.all([run, this.openStretch(context)]);
+      const [pcm, node] = await Promise.all([decodePcm(blob, context.sampleRate, cancelled), this.openStretch(context)]);
       if (!pcm || cancelled()) return false;
       void node.addBuffers(pcm, pcm.map((channel) => channel.buffer));
       return true;

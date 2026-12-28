@@ -19,7 +19,7 @@ export function MiniPlayer() {
   return (
     <section
       aria-label={t('player.region')}
-      className="relative flex h-(--mini-height) items-center gap-1 border-t border-line bg-surface pr-2 pl-4 lg:grid lg:grid-cols-[1fr_minmax(24rem,2fr)_1fr] lg:px-4"
+      className="relative flex h-(--mini-height) items-center gap-1 border-t border-line bg-surface pr-[calc(env(safe-area-inset-right)+0.5rem)] pl-[calc(env(safe-area-inset-left)+1rem)] lg:grid lg:grid-cols-[1fr_minmax(24rem,2fr)_1fr] lg:px-4"
     >
       <span
         aria-hidden="true"

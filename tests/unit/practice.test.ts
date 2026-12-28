@@ -278,6 +278,17 @@ describe('guardado', () => {
     expect([...rows.values()].map(({ day, totalSec }) => [day, totalSec])).toEqual([['2026-12-31', 30], ['2027-01-01', 20]]);
   });
 
+  it('una final que terminó con la app congelada queda en el día en que sonó', async () => {
+    clock = new Date(2026, 11, 25, 22).getTime();
+    await startFinal();
+    // Sin avisos hasta que se abre la app, a la mañana siguiente.
+    clock += 10 * 3_600_000;
+    audio.finish();
+    await settle();
+    expect(only()).toMatchObject({ day: '2026-12-25', totalSec: 90, finals: 1 });
+    expect(Object.values(only().songs).map(({ plays }) => plays)).toEqual([1, 1, 1]);
+  });
+
   it('si no se pudo guardar, lo intenta de nuevo sin perder ni repetir', async () => {
     await listen('sam');
     save.mockRejectedValueOnce(new Error('lleno'));

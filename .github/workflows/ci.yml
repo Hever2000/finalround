@@ -15,8 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Wrangler 4 pide Node 22.19 o superior. Con Node 24 falla una prueba de
-  # tests/unit/render.test.ts, porque ese Node ya trae navigator.locks.
+  # Wrangler 4 pide Node 22.19 o superior.
   NODE_VERSION: '22'
 
 jobs:

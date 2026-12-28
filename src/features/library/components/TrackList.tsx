@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { currentItem } from '@/domain/queue';
 import type { Track } from '@/domain/track';
 import { player, usePlayer } from '@/features/player';
@@ -20,15 +20,24 @@ export function TrackList({ tracks, collectionId, onMove }: TrackListProps) {
   const entrance = useEntrance();
   const currentTrackId = usePlayer((state) => currentItem(state.queue)?.trackId);
   const selected = tracks.find((track) => track.id === selectedId);
-  const ids = tracks.map((track) => track.id);
+  // Las filas reciben siempre la misma función, que reproduce la lista de ahora.
+  const shown = useRef({ tracks, collectionId });
+  useLayoutEffect(() => {
+    shown.current = { tracks, collectionId };
+  });
+  const play = useCallback((index: number) => {
+    const { tracks: list, collectionId: playlistId } = shown.current;
+    player.playTracks(list.map((track) => track.id), index, { playlistId });
+  }, []);
 
   const row = (track: Track, index: number, handle?: ReactNode) => (
     <TrackRow
       track={track}
+      index={index}
       isCurrent={track.id === currentTrackId}
       handle={handle}
-      onPlay={() => player.playTracks(ids, index, { playlistId: collectionId })}
-      onMore={() => setSelectedId(track.id)}
+      onPlay={play}
+      onMore={setSelectedId}
     />
   );
 
