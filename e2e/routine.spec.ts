@@ -7,12 +7,17 @@ let problems: string[];
 
 test.beforeEach(async ({ page }) => {
   problems = [];
+  // Siempre empieza al mediodía: cerca de las 00:00, al adelantar el reloj la práctica quedaría repartida en dos días.
+  const toNoon = new Date().setHours(12, 0, 0, 0) - Date.now();
   // Deja adelantar el reloj: los ritmos se miden con él, no con el audio.
-  await page.addInitScript(() => {
+  await page.addInitScript((offsetMs) => {
     const now = Date.now.bind(Date);
     (globalThis as Skewed).skewMs = 0;
-    Date.now = () => now() + (globalThis as Skewed).skewMs;
-  });
+    Date.now = () => now() + offsetMs + (globalThis as Skewed).skewMs;
+    globalThis.Date = new Proxy(Date, {
+      construct: (target, args) => Reflect.construct(target, args.length > 0 ? args : [now() + offsetMs]),
+    });
+  }, toNoon);
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => {
     if (message.type() === 'error') problems.push(message.text());

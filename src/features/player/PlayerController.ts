@@ -2,6 +2,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import { danceArtwork, type AudioEngine, type AudioSession, type AudioSource, type PlaybackFailure, type PlaybackSnapshot } from '@/core/audio';
 import type { PlayerStateSnapshot } from '@/core/db';
 import { createId } from '@/core/id';
+import { countUse } from '@/core/usage';
 import type { FolderOrigin } from '@/domain/folder';
 import {
   EMPTY_QUEUE,
@@ -183,6 +184,7 @@ export class PlayerController {
    */
   setRate(rate: number): void {
     this.store.setState({ rate: toRate(rate) });
+    countUse('speed', { oncePerOpen: true });
     this.session.slideRate(this.state.rate);
     this.cancelRateTimer();
     this.rateTimer = setTimeout(() => this.commitRate(), RATE_SETTLE_MS);

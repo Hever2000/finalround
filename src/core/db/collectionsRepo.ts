@@ -2,6 +2,7 @@ import { moveInArray, type Collection } from '@/domain/collection';
 import { nextOrder, playlistsOf } from '@/domain/folder';
 import { withoutPlaylists } from '@/domain/home';
 import { createId } from '../id';
+import { countUse } from '../usage';
 import { db } from './database';
 
 export const listCollections = (): Promise<Collection[]> => db.collections.toArray();
@@ -25,6 +26,7 @@ export async function createCollection(folderId: string, name: string, trackIds:
       updatedAt: now,
     });
   });
+  countUse('playlist');
   return id;
 }
 

@@ -415,7 +415,7 @@ Justo después de un despliegue, Cloudflare puede servir el `sw.js` nuevo con el
 
 ## Conteo de uso (`core/usage`)
 
-Una PWA no tiene una tienda que cuente descargas. La app envía como mucho un registro anónimo por día a `functions/api/usage.ts`, que guarda en D1 una fila por instalación y día. `functions/metricas.ts` los resume en `/metricas`, una página HTML hecha en el servidor, sin JavaScript. El service worker no la intercepta (`navigateFallbackDenylist`).
+Una PWA no tiene una tienda que cuente descargas. La app envía un registro anónimo a `functions/api/usage.ts`, que guarda en D1 una fila por instalación y día (`usage`) y los totales de ese día: entradas, segundos de música y veces que se usó cada función (`usage_totals`). `functions/metricas.ts` los resume en `/metricas`, una página HTML hecha en el servidor, sin JavaScript. El service worker no la intercepta (`navigateFallbackDenylist`).
 
 | Alternativa | Por qué no |
 |---|---|
@@ -426,7 +426,11 @@ Una PWA no tiene una tienda que cuente descargas. La app envía como mucho un re
 - **Nada espera al conteo.** Si falla, no se avisa y se prueba al volver a la app.
 - **Solo en la dirección publicada.** En desarrollo y en las pruebas no hay interruptor ni envíos.
 - **Sin aviso al abrir.** La 0.8.0 mostraba uno; se sacó en la 0.8.1. La explicación y el interruptor están en Ajustes. Al apagarlo se borra el número, y un envío en curso no lo recupera.
-- **Repetir no duplica.** La clave es número y día, y el día lo pone el servidor en UTC.
+- **Repetir no duplica.** Se envía cuánto va del día, no cuánto sumar, y la base se queda con el número más alto. Un envío que se cortó se puede repetir.
+- **Los totales esperan en `localStorage`** hasta que el servidor los confirma, y como mucho 14 días. Por eso el día lo pone la app, y el servidor ignora los que quedan lejos del suyo. Es el de Argentina en los dos lados.
+- **La música sale del mismo medidor que las estadísticas** (`PracticeRecorder`, `onHeard`), sin pasar por el historial: se puede borrar, y una copia restaurada lo suma en otro teléfono.
+- **Volver con música no es otra entrada.** Con el teléfono bloqueado, iOS puede suspender la página y avisar lo que sonó recién al volver: por eso se espera dos segundos antes de contarla.
+- **Una función nueva** se agrega en `USE_NAMES` (`core/usage`), en `functions/_metrics/names.ts` y en la lista del panel. Las pruebas avisan si falta en alguna, y la base no cambia.
 
 ## Riesgos
 

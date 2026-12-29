@@ -11,6 +11,8 @@ export interface PracticeDeps {
   save(workout: Workout): Promise<void>;
   createId(): string;
   now(): number;
+  /** Para el conteo de uso: cuánto sonó y desde qué sección, sin decir qué. */
+  onHeard?(source: WorkoutSource, seconds: number, from: number, to: number): void;
 }
 
 /** Cada cuánto se guarda mientras suena. También al pausar y al ocultarse la app. */
@@ -26,7 +28,7 @@ class Recording {
   completed = false;
 
   constructor(
-    private readonly source: WorkoutSource,
+    readonly source: WorkoutSource,
     readonly routineName: string | null,
     private readonly createId: () => string,
   ) {}
@@ -188,6 +190,7 @@ export class PracticeRecorder {
       heard: (song, seconds, from, to) => {
         this.current?.add(song, seconds, from, to);
         this.sinceSave += seconds;
+        if (this.current) deps.onHeard?.(this.current.source, seconds, from, to);
       },
       played: (song, at) => this.current?.addPlay(song, at),
       finalDone: (at) => this.current?.addFinal(at),

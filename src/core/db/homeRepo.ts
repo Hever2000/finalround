@@ -1,4 +1,5 @@
 import { readLayout, type HomeLayout } from '@/domain/home';
+import { countUse } from '../usage';
 import { db } from './database';
 
 /** `null`: Inicio está como viene. */
@@ -23,6 +24,7 @@ export async function editHomeLayout(initial: HomeLayout, edit: (layout: HomeLay
     if (unchanged) await db.settings.delete('homeLayout');
     else await db.settings.put({ key: 'homeLayout', value: layout });
   });
+  countUse('home', { oncePerOpen: true });
 }
 
 export async function resetHomeLayout(): Promise<void> {

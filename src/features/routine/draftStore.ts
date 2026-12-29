@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { loadRoutineDraft, saveRoutineDraft } from '@/core/db';
+import { countUse } from '@/core/usage';
 import type { Collection } from '@/domain/collection';
 import type { Folder } from '@/domain/folder';
 import { createRoutineDraft, planToSave, type RoutineDraft, type RoutinePlan, type SavedRoutine } from '@/domain/routine';
@@ -46,6 +47,7 @@ export async function saveDraft(
   const before = useRoutineDraft.getState();
   const plan = planToSave(before.plan, folders, collections);
   const savedId = await write(plan);
+  countUse('routineSaved');
   const now = useRoutineDraft.getState();
   if (now.plan === before.plan) useRoutineDraft.setState({ plan, savedId });
   else if (now.savedId === before.savedId) linkRoutine(savedId);

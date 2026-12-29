@@ -3,6 +3,8 @@
 Aprobado el 2026-12-27.
 
 > **Cambios en la 0.8.1, pedidos por el dueño:** se sacó el aviso (los envíos empiezan al abrir la app) y se agregó un panel en `/metricas`, sin enlaces y sin clave. Reemplazan lo que dicen abajo «Aviso», «Envío» y «Fuera de alcance».
+>
+> **Cambios en la 0.9.0, pedidos por el dueño el 2026-12-28:** se envían también entradas, tiempo de música y uso de funciones, siempre como totales, y el día pasa a ser el de Argentina. Reemplazan lo que dice abajo «Fuera de alcance» sobre eventos de uso y entrenamientos. Ver [Métricas de uso](2026-12-28-metricas-uso-design.md).
 
 ## Para qué
 

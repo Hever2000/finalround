@@ -52,7 +52,7 @@ Al terminar, el entrenamiento queda en las estadísticas, aunque termines antes.
 
 En **Entrenar → Estadísticas** hay un calendario con los días en que sonó música, desde Música, una final o un entrenamiento completo. Al elegir un día se ve el tiempo total, el de cada baile, las finales y los entrenamientos completos. Debajo, el total de siempre: canciones más reproducidas, bailes más practicados y cuánto fue de Latin, de Standard y de cada carpeta tuya, con el detalle de sus playlists. Lo que ponés desde una playlist tuya cuenta para su carpeta, aunque la canción sea de un baile oficial.
 
-Se cuenta solo lo que sonó: ni las pausas, ni lo que se adelanta, ni los descansos de una final. Todo queda en el dispositivo.
+Se cuenta solo lo que sonó: ni las pausas, ni lo que se adelanta, ni los descansos de una final. Este detalle queda en el dispositivo; el [conteo anónimo](#métricas-de-uso) envía solo cuánta música sonó en total.
 
 ## Analizador de BPM
 
@@ -124,7 +124,7 @@ Es un sitio estático con dos funciones, en `functions/`: una guarda el [conteo 
 
 ### Métricas de uso
 
-La app publicada envía como mucho un registro por día y por instalación, y otro si ese día pasa del navegador a instalada: un número al azar, si está instalada, `ios`, `android` u `other`, y la versión. No muestra un aviso: se explica y se apaga en **Ajustes → Uso anónimo**. No envía música, nombres ni entrenamientos, y no guarda la IP.
+La app publicada envía un número al azar, si está instalada, `ios`, `android` u `other`, la versión y los totales del día: cuántas veces se entró, cuántos segundos de música sonaron y cuántas veces se usó cada función. Lo hace al abrirse, al volver y al ocultarse, solo si hay algo nuevo. No muestra un aviso: se explica y se apaga en **Ajustes → Uso anónimo**. No envía canciones, ni nombres de carpetas, playlists o rutinas, ni el perfil, y no guarda la IP.
 
 Para prepararlo, una sola vez y **antes** de publicar la versión 0.8.0, en el panel de Cloudflare:
 
@@ -132,14 +132,22 @@ Para prepararlo, una sola vez y **antes** de publicar la versión 0.8.0, en el p
 2. En la consola de esa base, ejecutar `metrics/schema.sql`.
 3. En Workers & Pages → `finalround` → Settings → Bindings → Add → D1 database: nombre `DB`, base `finalround-uso`, en Production. Se aplica en la publicación siguiente.
 
-Si falta la conexión o la tabla, la app funciona igual, pero no cuenta y Actions termina con un error.
+**La versión 0.9.0 agrega la tabla `usage_totals`.** Antes de unirla a `main`, hay que ejecutar otra vez `metrics/schema.sql` en la consola de D1. No borra nada y la versión anterior sigue funcionando.
+
+Si falta la conexión o alguna tabla, la app funciona igual, pero no cuenta, el panel no abre y Actions termina con un error.
 
 Los números se ven en https://finalround.pages.dev/metricas. La app no la enlaza y pide a los buscadores que no la muestren, pero **no es privada**: la puede abrir quien conozca la dirección. Solo muestra totales, nunca el número de una instalación.
 
+- **Entradas:** veces que se abrió la app o la web, con repetidos. Volver después de 30 minutos afuera también cuenta; entrenar con el teléfono bloqueado, no.
+- **Usuarios únicos:** dispositivos o navegadores distintos, no personas. En iPhone, Safari y la app instalada son dos.
+- **Música reproducida:** lo que de verdad sonó, sin pausas ni descansos. El promedio es entre quienes escucharon algo.
+- **Funciones:** veces que se usó cada una y cuántos la usaron. Poner música, cambiar la velocidad y personalizar Inicio cuentan una vez por entrada.
+- **Entrenamientos:** los completos que empezaron a sonar, y cuántos terminaron de punta a punta.
 - **Instalaciones y activas:** las que se abrieron como app instalada. No cuentan a quien la usa solo desde el navegador.
 - **Volvieron:** porcentaje que volvió a abrirla entre el día 7 y el 13. Vacío hasta que alguna cumpla 14 días.
 - **Todo:** los totales desde el primer registro. Los gráficos van por día hasta los 90 días de datos y después por mes. **Siguen activas** es el porcentaje que se abrió en los últimos 30 días; vacío hasta que haya más de 30 días de datos.
-- Los días van de medianoche a medianoche en UTC.
+- Lo de arriba, salvo las instalaciones, sigue el período elegido. Las entradas, la música y las funciones empiezan con la versión 0.9.0, y solo en quien ya actualizó.
+- Los días van de medianoche a medianoche en Argentina. Los anteriores a la 0.9.0 quedaron en UTC, que cambia a las 21:00.
 
 La app necesita HTTPS para instalarse y funcionar sin conexión.
 

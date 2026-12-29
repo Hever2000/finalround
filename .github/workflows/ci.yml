@@ -108,7 +108,7 @@ jobs:
           done
           echo "::error::Se publicó, pero https://finalround.pages.dev/ no sirve el mismo index.html. Puede ser demora de Cloudflare o algo que modifica el HTML."
           exit 1
-      # Un pedido vacío no guarda nada. El 400 prueba que la función responde y que la base está conectada y tiene la tabla.
+      # Un pedido vacío no guarda nada. El 400 prueba que la función responde y que la base está conectada y tiene las tablas.
       - name: Comprobar el contador de uso
         run: |
           for intento in {1..6}; do
@@ -122,7 +122,7 @@ jobs:
             echo "Intento $intento: $estado."
             sleep 10
           done
-          echo "::error::La app se publicó, pero el contador respondió: $estado. Con 503, falta conectar la base D1 con el nombre DB o crear la tabla (README, Métricas de uso)."
+          echo "::error::La app se publicó, pero el contador respondió: $estado. Con 503, falta conectar la base D1 con el nombre DB o crear una tabla (README, Métricas de uso)."
           exit 1
       - name: Comprobar el panel de métricas
         run: |

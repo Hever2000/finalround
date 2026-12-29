@@ -1,5 +1,6 @@
 import type { SavedSimulation, SimulationSetup } from '@/domain/simulation';
 import { createId } from '../id';
+import { countUse } from '../usage';
 import { db, type RenderPartRow } from './database';
 
 /** Las más nuevas primero. */
@@ -11,6 +12,7 @@ export async function createSimulation(name: string, setup: SimulationSetup): Pr
   const now = Date.now();
   const id = createId();
   await db.simulations.add({ id, name: name.trim(), setup, createdAt: now, updatedAt: now });
+  countUse('finalSaved');
   return id;
 }
 
