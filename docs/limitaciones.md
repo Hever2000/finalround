@@ -10,7 +10,7 @@ Estado de cada afirmación:
 
 ## Qué funciona, según las pruebas en Chrome de escritorio
 
-- Importar MP3 y WAV, organizar, buscar, editar y reproducir con cola.
+- Importar audio (MP3, M4A, AAC, WAV, FLAC, OGG, Opus y WebM), organizar, buscar, editar y reproducir con cola.
 - Preparar y reproducir una final completa de Latin y de Standard, con fades y descansos.
 - Medir el tempo de un archivo, por micrófono (con audio simulado) y a mano.
 - Todo lo anterior, salvo el micrófono, también se probó sin conexión después de la primera carga. El tempo a mano no se probó aparte.
@@ -53,7 +53,11 @@ Estado de cada afirmación:
 - **Las partes todavía no se probaron en un iPhone real.** Una sola copia de 600 MB (versión 0.5.0) no llegaba a abrir el panel de compartir.
 - **Safari en Mac puede descomprimir el ZIP al descargarlo.** Hay que desactivar «Abrir archivos seguros al descargarlos»: solo se restaura el ZIP original.
 - **Sin conexión:** hace falta abrir la app una vez con Internet y esperar a que termine de guardarse.
-- **Formatos:** solo MP3 y WAV sin protección. No se puede usar música de Spotify, Apple Music ni otros servicios.
+- **Formatos:** MP3, M4A, MP4 sin video, AAC, WAV, FLAC, OGG, Opus y WebM, sin protección. MP3 y WAV andan en todos lados; el resto depende de cada navegador, y la app avisa al importar si no puede abrir uno. En un M4A también depende de lo que lleve adentro: Chrome no abre los que usan ALAC.
+- **Una copia restaurada en otro teléfono** puede traer canciones que ese navegador no abre. Entran igual, y al reproducirlas se saltean con un aviso.
+- **Un video se rechaza,** aunque solo interese el sonido. También una grabación WebM que no dice cuánto dura.
+- **Un AAC suelto (`.aac`) no lleva título ni duración exacta:** el título es el nombre del archivo, y el navegador calcula la duración. En una prueba de 3 minutos en Chrome le faltaban 0,7 s.
+- **Otras fuentes:** no se puede usar música de Spotify, Apple Music ni otros servicios.
 - **Recargar durante una final la cancela.** La configuración sin guardar sí se conserva.
 - **Recargar o cerrar la app durante una rutina la corta** y no se puede retomar. Lo entrenado hasta ese momento queda en las estadísticas; si el cierre fue forzado, se pueden perder los últimos 15 segundos.
 - **Las estadísticas empiezan con la versión 0.4.0.** De antes solo están los entrenamientos completos, sin canciones, y su tiempo incluye los descansos de las finales.

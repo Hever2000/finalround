@@ -11,7 +11,7 @@ import { makeWav } from '../helpers/wav';
 const mp3 = new Uint8Array(await readFile(new URL('../fixtures/tono.mp3', import.meta.url)));
 const wavFile = (name: string, frequency = 440) => new File([makeWav(0.2, frequency)], name);
 const target = { danceId: null, collectionId: null };
-const deps: ImportDeps = { probeDuration: async () => 3, readTags, availableBytes: async () => null };
+const deps: ImportDeps = { probeDuration: async () => 3, readTags, availableBytes: async () => null, canPlay: () => true };
 
 const titled = (title: string, name: string) => new File([retag(mp3, id3Tag(title))], name);
 const danceOf = async (file: File, danceId: 'rumba' | null = null) => {

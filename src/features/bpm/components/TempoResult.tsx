@@ -105,7 +105,7 @@ function SaveButtons({ tempo, danceId, subject }: SaveButtonsProps) {
     setBusy(true);
     try {
       const result = await addToLibrary(loose, danceId, tempo);
-      if ('failure' in result) showToast(t(`import.reasons.${result.failure}`));
+      if ('failure' in result) showToast(t(`import.reasons.${result.failure}`, { format: result.format }));
       else if (result.added) showToast(t('bpm.result.added', { title: loose.title }));
       else announce(loose.title, result.saved);
     } catch {

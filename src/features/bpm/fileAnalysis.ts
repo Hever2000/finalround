@@ -19,7 +19,7 @@ interface FileState {
   /** `waiting`: falta que la persona diga qué baile es. Sin eso no se sabe la octava. */
   phase: 'idle' | 'waiting' | 'running';
   progress: FileProgress;
-  outcome: FileOutcome | { kind: 'problem'; problem: FileProblem | 'missing' } | null;
+  outcome: FileOutcome | { kind: 'problem'; problem: FileProblem | 'missing'; format?: string } | null;
   /** Distingue un resultado del siguiente, aunque sea la misma canción. */
   run: number;
 }
@@ -97,10 +97,10 @@ export async function addToLibrary(
   { file, title }: { file: File; title: string },
   danceId: DanceId | null,
   tempo: Tempo,
-): Promise<{ added: boolean; saved: SavedTempo } | { failure: ImportFailure }> {
+): Promise<{ added: boolean; saved: SavedTempo } | { failure: ImportFailure; format?: string }> {
   const [result] = await importTracks([file], { danceId, collectionId: null });
   const trackId = result?.status === 'imported' ? result.trackId : result?.existingTrackId;
-  if (!trackId) return { failure: result?.status === 'failed' ? result.reason : 'unknown' };
+  if (!trackId) return result?.status === 'failed' ? { failure: result.reason, format: result.format } : { failure: 'unknown' };
   const saved = await saveTempo(trackId, danceId, tempo);
   useFileAnalysis.setState(({ source }) =>
     source?.kind === 'file' && source.file === file ? { source: { kind: 'track', trackId, title, hasDance: danceId !== null } } : {},
