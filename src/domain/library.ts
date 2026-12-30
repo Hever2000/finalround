@@ -28,6 +28,21 @@ export function sortByTitle(tracks: readonly Track[]): Track[] {
   return tracks.toSorted((a, b) => titleOrder.compare(a.title, b.title));
 }
 
+/** Por fecha de importación, las más nuevas primero. */
+export function sortByImport(tracks: readonly Track[]): Track[] {
+  return tracks.toSorted((a, b) => b.createdAt - a.createdAt);
+}
+
+/** Cada playlist con `trackIds` como se ve: por fecha de importación o, si se eligió, en su orden propio. */
+export function orderCollections(tracks: readonly Track[], collections: readonly Collection[]): Collection[] {
+  const byImport = sortByImport(tracks).map(({ id }) => id);
+  return collections.map((collection) => {
+    if (collection.sort === 'manual') return collection;
+    const own = new Set(collection.trackIds);
+    return { ...collection, trackIds: byImport.filter((id) => own.has(id)) };
+  });
+}
+
 export function tracksOfDance(tracks: readonly Track[], danceId: DanceId): Track[] {
   return tracks.filter((track) => track.danceId === danceId);
 }

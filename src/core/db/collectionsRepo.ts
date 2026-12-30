@@ -1,6 +1,7 @@
-import { moveInArray, type Collection } from '@/domain/collection';
+import { moveInArray, type Collection, type CollectionSort } from '@/domain/collection';
 import { nextOrder, playlistsOf } from '@/domain/folder';
 import { withoutPlaylists } from '@/domain/home';
+import { orderCollections } from '@/domain/library';
 import { createId } from '../id';
 import { countUse } from '../usage';
 import { db } from './database';
@@ -86,6 +87,25 @@ export const addToCollection = (id: string, trackIds: readonly string[]): Promis
 export const removeFromCollection = (id: string, trackId: string): Promise<void> =>
   editTrackIds(id, (current) => current.filter((candidate) => candidate !== trackId));
 
-/** El orden de las canciones dentro de la playlist. */
-export const reorderCollection = (id: string, from: number, to: number): Promise<void> =>
-  editTrackIds(id, (current) => moveInArray(current, from, to));
+/** Mueve una canción desde el orden que se ve, que pasa a ser el propio de la playlist. */
+export async function reorderCollection(id: string, from: number, to: number): Promise<void> {
+  await db.transaction('rw', db.tracks, db.collections, async () => {
+    const stored = await db.collections.get(id);
+    if (!stored) return;
+    const tracks = await db.tracks.where('id').anyOf(stored.trackIds).toArray();
+    const [shown] = orderCollections(tracks, [stored]);
+    await db.collections.update(id, { sort: 'manual', trackIds: moveInArray(shown!.trackIds, from, to), updatedAt: Date.now() });
+  });
+}
+
+/** No toca `trackIds`: el orden propio sigue guardado mientras se ve por fecha. */
+export async function setCollectionSort(id: string, sort: CollectionSort): Promise<void> {
+  await db.collections
+    .where('id')
+    .equals(id)
+    .modify((collection) => {
+      if (sort === 'manual') collection.sort = sort;
+      else delete collection.sort;
+      collection.updatedAt = Date.now();
+    });
+}

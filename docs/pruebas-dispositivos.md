@@ -143,6 +143,8 @@ App instalada.
 | 4a ter.2 | En Editar Inicio, arrastrar con el dedo una playlist hasta el primer lugar | Se mueve sin desplazar la página, y sigue ahí al reabrir | | | | |
 | 4a ter.3 | Ordenar carpetas y playlists con el dedo | Igual que en Inicio | | | | |
 | 4a ter.4 | Elegir una portada desde Fotos, y otra desde la cámara | Queda derecha y centrada, y sigue al reabrir sin conexión | | | | |
+| 4a ter.5 | Actualizar la app con playlists ya creadas y abrir una | Va por fecha de importación. En sus opciones, «Mi orden» muestra el que tenía antes | | | | |
+| 4a ter.6 | Con la playlist por fecha, mover una canción con el dedo | Queda donde se soltó, las demás no se mueven de lugar, y sigue así al reabrir | | | | |
 
 ## 4b. Animaciones
 

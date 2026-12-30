@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { DISCIPLINES, dancesOf } from '@/domain/dances';
-import { sortByTitle } from '@/domain/library';
+import { sortByImport } from '@/domain/library';
 import type { Track } from '@/domain/track';
 import { TrackList, openImport, useHomeLayout, useLibrary } from '@/features/library';
 import { Button } from '@/ui/Button';
@@ -24,8 +24,9 @@ export function HomePage() {
   const [editing, setEditing] = useState<'never' | 'now' | 'done'>('never');
   if (!library || !home) return null;
   const { tracks } = library;
-  const favorites = sortByTitle(tracks.filter((track) => track.favorite)).slice(0, LIST_SIZE);
-  const recent = tracks.toSorted((a, b) => b.createdAt - a.createdAt).slice(0, LIST_SIZE);
+  const newest = sortByImport(tracks);
+  const favorites = newest.filter((track) => track.favorite).slice(0, LIST_SIZE);
+  const recent = newest.slice(0, LIST_SIZE);
 
   if (editing === 'now') {
     return (

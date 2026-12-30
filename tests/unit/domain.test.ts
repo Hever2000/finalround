@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Collection } from '@/domain/collection';
 import { DANCES, dancesOf } from '@/domain/dances';
 import { formatBytes, formatTime } from '@/domain/format';
-import { searchTracks, sortByTitle, tracksOfCollection, unclassifiedTracks } from '@/domain/library';
+import { orderCollections, searchTracks, sortByImport, sortByTitle, tracksOfCollection, unclassifiedTracks } from '@/domain/library';
 import { logoImage, logoUrl } from '@/domain/logos';
 import { resolveLanguage } from '@/domain/settings';
 import { makeTrack } from '../helpers/tracks';
@@ -11,6 +11,8 @@ import { makeTrack } from '../helpers/tracks';
 const collection = (trackIds: string[]): Collection => ({
   id: 'c', folderId: 'f', name: 'C', trackIds, order: 0, createdAt: 0, updatedAt: 0,
 });
+
+const orderOf = (list: Collection[]) => list.map(({ trackIds }) => trackIds);
 
 describe('bailes', () => {
   it('son cinco por disciplina', () => {
@@ -50,6 +52,27 @@ describe('biblioteca', () => {
   });
   it('respeta el orden de la colección e ignora referencias rotas', () => {
     expect(tracksOfCollection(tracks, collection(['3', 'x', '1'])).map(({ id }) => id)).toEqual(['3', '1']);
+  });
+});
+
+describe('orden por fecha de importación', () => {
+  const tracks = [
+    makeTrack({ id: 'vieja', title: 'A', createdAt: 10 }),
+    makeTrack({ id: 'nueva', title: 'C', createdAt: 30 }),
+    makeTrack({ id: 'media', title: 'B', createdAt: 20 }),
+  ];
+
+  it('las más nuevas van primero, sin tocar la lista original', () => {
+    expect(sortByImport(tracks).map(({ id }) => id)).toEqual(['nueva', 'media', 'vieja']);
+    expect(tracks[0]!.id).toBe('vieja');
+  });
+  it('una playlist va por fecha, salvo que tenga su propio orden', () => {
+    const stored = collection(['media', 'vieja', 'nueva']);
+    expect(orderOf(orderCollections(tracks, [stored, { ...stored, sort: 'manual' }]))).toEqual([['nueva', 'media', 'vieja'], ['media', 'vieja', 'nueva']]);
+    expect(stored.trackIds).toEqual(['media', 'vieja', 'nueva']);
+  });
+  it('solo con las canciones de cada una', () => {
+    expect(orderOf(orderCollections(tracks, [collection(['vieja', 'nueva']), collection([])]))).toEqual([['nueva', 'vieja'], []]);
   });
 });
 

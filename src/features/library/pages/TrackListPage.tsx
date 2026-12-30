@@ -4,7 +4,7 @@ import { useLocation, useParams } from 'react-router';
 import { organizeByTitle, setDanceOf } from '@/core/db';
 import { isDanceId } from '@/domain/dances';
 import { organizableByTitle } from '@/domain/detectDance';
-import { sortByTitle, tracksOfDance, unclassifiedTracks } from '@/domain/library';
+import { sortByImport, tracksOfDance, unclassifiedTracks } from '@/domain/library';
 import type { Track } from '@/domain/track';
 import { Button, IconButton } from '@/ui/Button';
 import { FolderIcon, ImportIcon, PlusIcon } from '@/ui/icons';
@@ -30,7 +30,7 @@ interface TrackListViewProps {
 
 function TrackListView({ title, tracks, backTo = '/library', meta, empty, actions, emptyActions }: TrackListViewProps) {
   const { t } = useTranslation();
-  const sorted = sortByTitle(tracks);
+  const sorted = sortByImport(tracks);
   const isEmpty = sorted.length === 0;
   const count = t('common.songs', { count: sorted.length });
   return (

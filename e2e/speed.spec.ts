@@ -80,7 +80,8 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(installProbe);
   await page.goto('/library/dance/tango');
   await page.getByRole('button', { name: 'Importar canciones' }).click();
-  await importFiles(page, [guidedTone('Guia.wav', SECONDS), guidedTone('Otra.wav', 20)]);
+  // La última importada va primero: después de «Guia» sigue «Otra».
+  await importFiles(page, [guidedTone('Otra.wav', 20), guidedTone('Guia.wav', SECONDS)]);
   await closeSummary(page);
   await page.getByRole('button', { name: 'Reproducir Guia' }).click();
   await page.getByRole('region', { name: 'Reproductor' }).getByRole('link').click();

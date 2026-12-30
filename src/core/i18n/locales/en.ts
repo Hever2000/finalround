@@ -129,6 +129,9 @@ export const en: Translation = {
     addSelected_other: 'Add {{count}} songs',
     nothingToAdd: 'There are no more songs to add.',
     options: 'List options',
+    sort: 'Sort songs',
+    sortDate: 'Date imported',
+    sortManual: 'My order',
   },
   folders: {
     migrated: 'My playlists',
