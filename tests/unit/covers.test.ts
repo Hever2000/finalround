@@ -45,7 +45,7 @@ describe('extracción', () => {
   });
 
   it('una tapa dañada no impide importar, y la importación no espera a la tapa', async () => {
-    const deps: ImportDeps = { probeDuration: async () => 3, readTags, availableBytes: async () => null };
+    const deps: ImportDeps = { probeDuration: async () => 3, readTags, availableBytes: async () => null, canPlay: () => true };
     const added = vi.fn();
     const stop = onTracksAdded(added);
     const file = new File([withCover(new Uint8Array([1, 2, 3]))], 'x.mp3');

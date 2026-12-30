@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { useStore } from 'zustand';
 import type { ImportResult, ImportTarget } from '@/core/import';
 import { installStore } from '@/core/pwa';
+import { AUDIO_ACCEPT } from '@/domain/audioFormat';
 import { DANCES } from '@/domain/dances';
 import { playlistsOf } from '@/domain/folder';
 import { DanceLogo } from '@/ui/DanceLogo';
@@ -99,7 +100,7 @@ function ImportForm({ target }: { target: ImportTarget }) {
         type="file"
         multiple
         hidden
-        accept="audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/wave,.mp3,.wav"
+        accept={AUDIO_ACCEPT}
         data-testid="import-files"
         onChange={(event) => void runImport([...(event.target.files ?? [])])}
       />
@@ -141,7 +142,7 @@ function ImportSummary({ results }: { results: readonly ImportResult[] }) {
               // oxlint-disable-next-line react/no-array-index-key
               <li key={index} className="py-2.5">
                 <p className="truncate text-sm font-medium">{failure.fileName}</p>
-                <p className="text-sm text-muted">{t(`import.reasons.${failure.reason}`)}</p>
+                <p className="text-sm text-muted">{t(`import.reasons.${failure.reason}`, { format: failure.format })}</p>
               </li>
             ))}
           </ul>

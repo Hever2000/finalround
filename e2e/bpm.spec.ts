@@ -142,7 +142,7 @@ test('lo que no se puede medir se dice, sin inventar un número; y se puede canc
     { file: asFile('ruido.wav', makeNoise(30)), text: 'No encontramos un pulso regular' },
     { file: asFile('silencio.wav', new Float32Array(RATE * 20)), text: 'No encontramos un pulso regular' },
     { file: wav('corto.wav', 3, 300), text: 'menos de 6 segundos' },
-    { file: { name: 'texto.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('esto no es audio, es texto') }, text: 'no es un MP3 ni un WAV' },
+    { file: { name: 'texto.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('esto no es audio, es texto') }, text: 'no es de un formato de audio que la app conozca' },
     { file: { name: 'roto.wav', mimeType: 'audio/wav', buffer: Buffer.from('RIFF0000WAVE-sin-datos-validos') }, text: 'está dañado' },
   ];
   for (const { file, text } of cases) {

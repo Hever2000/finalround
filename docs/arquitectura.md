@@ -13,13 +13,13 @@ Antecedentes: [investigación de audio e iOS](investigacion-audio.md) y [reglame
 | Datos | Dexie 4 y `useLiveQuery` | Las pantallas se actualizan solas al cambiar la base |
 | Estado | Zustand, solo para lo que no vive en la base | Reproductor, importación en curso, preferencias, avisos |
 | Estilos | Tailwind 4 con variables CSS por tema | Un único lugar para colores: `src/index.css` |
-| Etiquetas ID3 | `music-metadata`, con `import()` | Se descarga al importar, y queda en el precaché |
+| Etiquetas del audio | `music-metadata`, con `import()` | Se descarga al importar, y queda en el precaché |
 | Ordenar listas | `@dnd-kit` | Funciona con teclado y lector de pantalla |
 | Service worker | `vite-plugin-pwa` + `workbox-window` | El registro es propio para no recargar mientras suena música |
 | Fuentes | Golos Text y Sofia Sans Condensed (OFL), en `public/fonts` | Tienen cirílico y no dependen de una CDN |
 | Lint | oxlint | typescript-eslint todavía no admite TypeScript 7 |
 
-Solo de desarrollo: `wasm-media-encoders` crea el MP3 de prueba. Los iconos se generan con Playwright y el Chrome instalado.
+Solo de desarrollo: `wasm-media-encoders` crea el MP3 y el OGG Vorbis de prueba. Los demás audios de prueba y los iconos se generan con Playwright y el Chrome instalado.
 
 ## Capas
 
@@ -67,6 +67,7 @@ Base `finalround`, versión 8 (`src/core/db/database.ts`).
 - Eliminar una colección no elimina sus temas. Eliminar un tema borra su audio, su tapa y sus referencias en la misma transacción.
 - "Sin clasificar" muestra los temas sin baile que tampoco están en una colección.
 - Al importar sin elegir baile, `domain/detectDance.ts` lo toma del título y, si no dice nada, del nombre del archivo. Si nombra dos o más, queda `null`. `organizeByTitle` hace lo mismo, solo por título, con lo que está sin clasificar.
+- **El formato lo decide el contenido** (`core/import/signature.ts`), nunca la extensión ni `file.type`, que en los teléfonos puede venir vacío. Los formatos, sus tipos y la lista del selector están en `domain/audioFormat.ts`. Un video se reconoce por el códec de sus pistas: `hasVideo` de `music-metadata` también da positivo con las imágenes de capítulos de un M4A.
 - No hay índices únicos, salvo las claves primarias, por un fallo de WebKit ya documentado. Los duplicados se detectan por huella (tamaño más tres muestras del archivo).
 - Para cambiar el esquema se agrega otra versión; las anteriores no se modifican. La 2 y la 3 solo suman una tabla cada una. `tests/unit/covers.test.ts` y `e2e/artwork.spec.ts` abren una base de la versión 2 y comprueban que todo sigue ahí. La 6 agrega a cada entrenamiento su día y de dónde salió; los anteriores quedan sin canciones, porque ese dato no se guardaba (`tests/unit/routineStorage.test.ts`). La 7 pone el 2.º Highlight en las finales ya guardadas, sueltas o dentro de una rutina. La 8 pone cada lista suelta dentro de una carpeta (`e2e/upgrade.spec.ts` abre una base de la versión 7).
 - **No hay vuelta atrás:** una versión anterior de la app no falla con una base más nueva, y ese es el riesgo. Dexie 4.4.7, ante el `VersionError`, la abre igual, le repone los índices que espera y escribe con el formato viejo: la 0.6.0 guardaría playlists sin carpeta. Pasa lo mismo con una pestaña que quedó sin actualizar. Un problema se corrige con otra versión, no publicando la anterior.
@@ -108,7 +109,7 @@ Un ZIP sin comprimir con `finalround.json` (los datos), `musica/` y la foto del 
 - El reproductor prepara la URL del tema siguiente por adelantado. Al llegar `ended` asigna `src` y llama a `play()` sin ninguna espera.
 - El primer toque habilita el elemento con un WAV mudo mientras se lee la base. iOS puede rechazar un `play()` posterior a una espera.
 - Una URL en uso no se revoca hasta que otra la reemplaza.
-- Un tema roto se saltea con aviso. Si fallan tantos temas seguidos como tiene la cola, la reproducción se detiene.
+- Un tema roto, o de un formato que este navegador no abre, se saltea con aviso. Si fallan tantos temas seguidos como tiene la cola, la reproducción se detiene.
 
 ### Velocidad
 

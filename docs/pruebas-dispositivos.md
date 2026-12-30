@@ -2,7 +2,7 @@
 
 Lista para completar a mano. Las pruebas automáticas no cubren nada de esto en un teléfono.
 
-**Antes de empezar:** la app publicada en HTTPS, tres MP3 y un WAV en el teléfono, al menos una canción para cada uno de los cinco bailes de Latin, y otro equipo que reproduzca música.
+**Antes de empezar:** la app publicada en HTTPS, tres MP3 y un WAV en el teléfono, un archivo de cada uno de los otros formatos (M4A, AAC, FLAC, OGG, Opus y WebM), un video MP4, al menos una canción para cada uno de los cinco bailes de Latin, y otro equipo que reproduzca música.
 
 En **Resultado** anotá «bien» o qué pasó. Repetí la lista en cada entorno:
 
@@ -30,6 +30,12 @@ En **Resultado** anotá «bien» o qué pasó. Repetí la lista en cada entorno:
 | 2.2 | Importar un WAV | Aparece y suena | | | | |
 | 2.3 | Importar un archivo guardado en la nube (iCloud Drive o Google Drive) | Se importa, o se explica el error | | | | |
 | 2.4 | Importar otra vez el mismo archivo | Avisa que ya estaba | | | | |
+| 2.5 | Abrir el selector y mirar los archivos M4A, AAC, FLAC, OGG, OGA, Opus y WebM | Todos se pueden elegir, ninguno en gris. Anotar si en iPhone el selector ofrece además la fototeca o la cámara | | | | |
+| 2.6 | Importar uno de cada formato | Entra con título y duración, o avisa que este navegador no lo abre. Anotar cuáles entran | | | | |
+| 2.7 | Reproducir los que entraron, hasta el final | Suenan, la barra avanza y sigue el próximo | | | | |
+| 2.8 | Preparar una final con los que entraron, y medir el BPM de uno | Funciona. Anotar si alguno suena en la biblioteca pero falla acá | | | | |
+| 2.9 | Importar un video MP4 y una nota de voz | El video se rechaza con su aviso. Anotar qué pasa con la nota | | | | |
+| 2.10 | Restaurar en el iPhone una copia hecha en Android con canciones OGG, Opus y WebM, y reproducirlas seguidas con un MP3 al final | Las que no abre se saltean con un aviso que nombra el formato, y el MP3 suena | | | | |
 
 ## 3. Reproducción con la pantalla bloqueada
 

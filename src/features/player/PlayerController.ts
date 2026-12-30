@@ -3,6 +3,7 @@ import { danceArtwork, type AudioEngine, type AudioSession, type AudioSource, ty
 import type { PlayerStateSnapshot } from '@/core/db';
 import { createId } from '@/core/id';
 import { countUse } from '@/core/usage';
+import { AUDIO_FORMATS, formatOfMime, isUniversal } from '@/domain/audioFormat';
 import type { FolderOrigin } from '@/domain/folder';
 import {
   EMPTY_QUEUE,
@@ -33,6 +34,8 @@ const SAVE_INTERVAL_MS = 5000;
 
 export type PlayerNotice =
   | { kind: 'missing' | 'unplayable'; title: string }
+  /** Uno que otros navegadores abren y este quizás no: pasa al restaurar la copia de otro teléfono. */
+  | { kind: 'unplayableFormat'; title: string; format: string }
   | { kind: 'blocked' | 'allFailed' | 'busy' | 'busyRoutine' };
 
 export interface PlayerState extends PlaybackSnapshot {
@@ -476,14 +479,20 @@ export class PlayerController {
       this.store.setState({ notice: { kind: 'blocked' } });
       return;
     }
-    const title = this.current && !this.loadingTrack ? this.current.track.title : missingTitle;
+    const track = this.current && !this.loadingTrack ? this.current.track : null;
+    const title = track?.title ?? missingTitle;
+    const format = track && formatOfMime(track.mime);
     const shouldContinue = this.wantsToPlay;
     this.loadingTrack = false;
     this.session.clear();
     discard(this.current);
     this.current = null;
     this.consecutiveFailures += 1;
-    this.store.setState({ status: 'paused', notice: { kind: failure, title } });
+    const notice: PlayerNotice =
+      failure === 'unplayable' && format && !isUniversal(format)
+        ? { kind: 'unplayableFormat', title, format: AUDIO_FORMATS[format].name }
+        : { kind: failure, title };
+    this.store.setState({ status: 'paused', notice });
     if (!shouldContinue) return;
     // Un intento por elemento: con "repetir todo" y archivos rotos no hay bucle.
     if (this.consecutiveFailures >= this.state.queue.items.length) {

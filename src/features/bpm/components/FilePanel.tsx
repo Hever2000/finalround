@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_ANALYSIS_SEC } from '@/core/bpm';
+import { AUDIO_ACCEPT } from '@/domain/audioFormat';
 import { PickTrackSheet } from '@/features/library';
 import { Button } from '@/ui/Button';
 import { ImportIcon, MusicIcon } from '@/ui/icons';
@@ -29,7 +30,7 @@ export function FilePanel() {
           ) : (
             <div role="alert" className="mt-3 max-w-md">
               <h2 className="font-display text-2xl leading-tight font-bold">{t('bpm.problems.title')}</h2>
-              <p className="mt-1 text-muted">{t(`bpm.problems.${outcome.problem}`, { minutes: MAX_ANALYSIS_SEC / 60 })}</p>
+              <p className="mt-1 text-muted">{t(`bpm.problems.${outcome.problem}`, { minutes: MAX_ANALYSIS_SEC / 60, format: outcome.format })}</p>
             </div>
           )}
         </div>
@@ -46,7 +47,7 @@ export function FilePanel() {
         ref={inputRef}
         type="file"
         hidden
-        accept="audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/wave,.mp3,.wav"
+        accept={AUDIO_ACCEPT}
         data-testid="analyze-file"
         onChange={(event) => {
           const file = event.target.files?.[0];

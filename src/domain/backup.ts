@@ -1,3 +1,4 @@
+import { AUDIO_FORMATS, formatOfMime } from './audioFormat';
 import type { Collection, LegacyCollection } from './collection';
 import { DANCES } from './dances';
 import { MIGRATED_FOLDER_ID, nextOrder, playlistsOf, upgradeCollections, type Folder } from './folder';
@@ -236,7 +237,9 @@ export function backupFileName({ artist, title, mime }: Track, used: Set<string>
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 100)
     // El corte puede partir un emoji: esa mitad no se puede escribir en el ZIP, y al restaurar no se encontraría la canción.
     .replace(/\p{Cs}/gu, '_').trim() || 'audio';
-  const extension = mime === 'audio/mpeg' ? 'mp3' : 'wav';
+  const format = formatOfMime(mime);
+  // Un formato que esta versión no conoce viaja igual, sin fingir que es otro.
+  const extension = format ? AUDIO_FORMATS[format].extension : 'audio';
   let name = `${base}.${extension}`;
   for (let copy = 2; used.has(name.toLowerCase()); copy += 1) name = `${base} (${copy}).${extension}`;
   used.add(name.toLowerCase());

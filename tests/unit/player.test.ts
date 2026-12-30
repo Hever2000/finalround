@@ -9,12 +9,21 @@ import { makeTrack } from '../helpers/tracks';
 /** Deja correr las promesas y eventos pendientes. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+const settleAll = async () => {
+  for (let i = 0; i < 10; i += 1) await settle();
+};
+
+const breakAll = () => {
+  for (let i = 1; i < 50; i += 1) audio.behaviors.set(`blob:${i}`, 'broken');
+};
+
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let audio: FakeAudio;
 let engine: HtmlAudioEngine;
 let controller: PlayerController;
 let missing: Set<string>;
+let mimes: Map<string, string>;
 /** Lo que tarda en leerse un audio, en ms. */
 let blobDelay: number;
 let liveUrls: Set<string>;
@@ -34,7 +43,7 @@ function drag(from: number, to: number) {
 function createController() {
   return new PlayerController({
     engine,
-    getTrack: async (id) => makeTrack({ id, title: id }),
+    getTrack: async (id) => makeTrack({ id, title: id, mime: mimes.get(id) ?? 'audio/wav' }),
     getBlob: async (id) => {
       if (blobDelay > 0) await pause(blobDelay);
       return missing.has(id) ? null : new Blob([id]);
@@ -50,6 +59,7 @@ function createController() {
 
 beforeEach(() => {
   missing = new Set();
+  mimes = new Map();
   blobDelay = 0;
   liveUrls = new Set();
   covers = new Map();
@@ -294,6 +304,53 @@ describe('errores', () => {
     await settle();
     expect(audio.playCalls).toHaveLength(calls);
     expect(calls).toBeLessThanOrEqual(4);
+  });
+
+  describe('un formato que este navegador no abre', () => {
+    it('ya preparado como siguiente, se saltea con el nombre del formato', async () => {
+      mimes.set('b', 'audio/ogg');
+      controller.playTracks(['a', 'b', 'c']);
+      await settle();
+      audio.behaviors.set('blob:2', 'broken');
+      audio.finish();
+      await settleAll();
+      expect(currentTrackId()).toBe('c');
+      expect(state().status).toBe('playing');
+      expect(state().notice).toEqual({ kind: 'unplayableFormat', title: 'b', format: 'OGG' });
+    });
+
+    it('último de la cola: para, avisa y la cola sigue usable', async () => {
+      mimes.set('b', 'audio/webm');
+      controller.playTracks(['a', 'b']);
+      await settle();
+      audio.behaviors.set('blob:2', 'broken');
+      audio.finish();
+      await settleAll();
+      expect(state().status).toBe('paused');
+      expect(state().notice).toMatchObject({ kind: 'unplayableFormat', format: 'WebM' });
+      controller.playQueueItem(state().queue.items[0]!.id);
+      await settleAll();
+      expect(state().status).toBe('playing');
+    });
+
+    it('solo en la cola, aun con repetir todo: un intento y el aviso', async () => {
+      breakAll();
+      mimes.set('a', 'audio/flac');
+      controller.cycleRepeat();
+      controller.playTracks(['a']);
+      await settleAll();
+      expect(state().status).toBe('paused');
+      expect(state().notice).toEqual({ kind: 'unplayableFormat', title: 'a', format: 'FLAC' });
+      expect(audio.playCalls.length).toBeLessThanOrEqual(2);
+    });
+
+    it('en un MP3 el problema es el archivo: no se culpa al navegador', async () => {
+      breakAll();
+      mimes.set('a', 'audio/mpeg');
+      controller.playTracks(['a']);
+      await settleAll();
+      expect(state().notice).toEqual({ kind: 'unplayable', title: 'a' });
+    });
   });
 
   it('si el navegador bloquea el audio, no saltea: espera un toque', async () => {

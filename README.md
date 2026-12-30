@@ -98,7 +98,7 @@ npm run preview
 | `npm test` | Pruebas unitarias y de integración |
 | `npm run e2e` | Playwright con Chrome sobre `dist/`. Corré `npm run build` antes |
 
-`npm run images -- <carpeta>` recorta las imágenes de los bailes a partir de los originales, que no están en el repo. `npm run icons` dibuja el icono de la app. `npm run logos` y `npm run fixtures` regeneran los dos logos dibujados y el MP3 de prueba. `npm run licenses` actualiza `public/third-party-licenses.txt`: corrélo al cambiar una dependencia.
+`npm run images -- <carpeta>` recorta las imágenes de los bailes a partir de los originales, que no están en el repo. `npm run icons` dibuja el icono de la app. `npm run logos` y `npm run fixtures` regeneran los dos logos dibujados y los audios de prueba, uno por formato. `npm run licenses` actualiza `public/third-party-licenses.txt`: corrélo al cambiar una dependencia.
 
 ## Despliegue en Cloudflare Pages
 
@@ -166,6 +166,6 @@ La app necesita HTTPS para instalarse y funcionar sin conexión.
 - Si se recarga la app, se pierde la simulación en curso. La configuración sin guardar se conserva.
 - El tempo medido es aproximado.
 - La velocidad se cambia sin cortes con la app a la vista. Falta probarlo en un iPhone real.
-- Solo admite MP3 y WAV sin protección.
+- Admite MP3, M4A, MP4 sin video, AAC, WAV, FLAC, OGG, Opus y WebM sin protección, si el navegador puede abrirlos. MP3 y M4A son los más seguros para pasar de un teléfono a otro.
 
 El detalle por plataforma está en [docs/limitaciones.md](docs/limitaciones.md).

@@ -39,7 +39,7 @@ test('importa MP3 y WAV, informa errores por archivo y ordena por baile', async 
     'Rumba',
   );
   await expect(page.getByText('2 canciones importadas')).toBeVisible();
-  await expect(page.getByText('No es un MP3 ni un WAV')).toBeVisible();
+  await expect(page.getByText('No es un formato de audio que la app conozca')).toBeVisible();
   await expect(page.getByText('El archivo está dañado o no se puede reproducir')).toBeVisible();
   await expect(page.getByText('Ya estaba en tu biblioteca')).toBeVisible();
   await closeSummary(page);

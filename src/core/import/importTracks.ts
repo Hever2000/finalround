@@ -1,3 +1,4 @@
+import { AUDIO_FORMATS, type AudioFormat } from '@/domain/audioFormat';
 import type { DanceId } from '@/domain/dances';
 import { detectDance } from '@/domain/detectDance';
 import type { Track } from '@/domain/track';
@@ -5,14 +6,14 @@ import { addToCollection, addTrack, findByFingerprint } from '../db';
 import { createId } from '../id';
 import { availableBytes, isQuotaError } from '../storage/storage';
 import { fingerprintOf } from './fingerprint';
-import { probeDuration, readTags, type AudioTags } from './metadata';
-import { detectFormat, MIME_BY_FORMAT } from './signature';
+import { canPlay, openProblem, probeDuration, readTags, type AudioTags, type OpenProblem } from './metadata';
+import { detectFormat } from './signature';
 
-export type ImportFailure = 'unsupported' | 'corrupt' | 'duplicate' | 'quota' | 'unknown';
+export type ImportFailure = 'unsupported' | 'video' | OpenProblem | 'noDuration' | 'duplicate' | 'quota' | 'unknown';
 
 export type ImportResult =
   | { fileName: string; status: 'imported'; trackId: string; title: string; danceId: DanceId | null }
-  | { fileName: string; status: 'failed'; reason: ImportFailure; existingTrackId?: string };
+  | { fileName: string; status: 'failed'; reason: ImportFailure; existingTrackId?: string; /** Nombre del formato que no se pudo abrir. */ format?: string };
 
 export interface ImportTarget {
   /** `null`: lo decide el título de cada canción. */
@@ -24,9 +25,10 @@ export interface ImportDeps {
   probeDuration(blob: Blob): Promise<number | null>;
   readTags(blob: Blob): Promise<AudioTags>;
   availableBytes(): Promise<number | null>;
+  canPlay(format: AudioFormat): boolean;
 }
 
-const browserDeps: ImportDeps = { probeDuration, readTags, availableBytes };
+const browserDeps: ImportDeps = { probeDuration, readTags, availableBytes, canPlay };
 
 export function titleFromFileName(fileName: string): string {
   return fileName.replace(/\.[^.]+$/, '').replaceAll('_', ' ').trim() || fileName;
@@ -34,7 +36,8 @@ export function titleFromFileName(fileName: string): string {
 
 async function importOne(file: File, target: ImportTarget, deps: ImportDeps): Promise<ImportResult> {
   const fileName = file.name;
-  const fail = (reason: ImportFailure): ImportResult => ({ fileName, status: 'failed', reason });
+  const fail = (reason: ImportFailure, formatName?: string): ImportResult =>
+    ({ fileName, status: 'failed', reason, ...(formatName && { format: formatName }) });
 
   const format = await detectFormat(file);
   if (!format) return fail('unsupported');
@@ -47,15 +50,20 @@ async function importOne(file: File, target: ImportTarget, deps: ImportDeps): Pr
     return { fileName, status: 'failed', reason: 'duplicate', existingTrackId: existing.id };
   }
 
+  const { name: formatName, mime } = AUDIO_FORMATS[format];
+  const blob = file.slice(0, file.size, mime);
+  // Antes que el espacio: a quien eligió un video no le sirve liberar lugar.
+  const tags = await deps.readTags(blob);
+  if (tags.video) return fail('video');
+
   const available = await deps.availableBytes();
   if (available !== null && available < file.size) return fail('quota');
 
-  const mime = MIME_BY_FORMAT[format];
-  const blob = file.slice(0, file.size, mime);
   const durationSec = await deps.probeDuration(blob);
-  if (durationSec === null) return fail('corrupt');
+  if (durationSec === null) return fail(openProblem(format, deps.canPlay), formatName);
+  // Sin duración no andan la barra de avance ni el armado de finales y rutinas.
+  if (durationSec === Infinity) return fail('noDuration');
 
-  const tags = await deps.readTags(blob);
   const title = tags.title || titleFromFileName(fileName);
   const danceId = target.danceId ?? detectDance(title, fileName);
   const now = Date.now();
