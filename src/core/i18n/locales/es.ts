@@ -134,6 +134,9 @@ export const es = {
     addSelected_other: 'Agregar {{count}} canciones',
     nothingToAdd: 'No hay más canciones para agregar.',
     options: 'Opciones de la lista',
+    sort: 'Ordenar canciones',
+    sortDate: 'Fecha de importación',
+    sortManual: 'Mi orden',
   },
   folders: {
     migrated: 'Mis playlists',

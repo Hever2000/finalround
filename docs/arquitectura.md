@@ -52,7 +52,7 @@ Base `finalround`, versión 8 (`src/core/db/database.ts`).
 | `tracks` | Metadatos: título, artista, álbum, duración, MIME, tamaño, `danceId`, favorito, tempo en pulsos por minuto y su origen, huella, fechas y, en un Paso Doble, sus [Highlights](#highlights-del-paso-doble) |
 | `audioFiles` | `trackId` y `Blob`. Aparte, para que una lista nunca cargue audio |
 | `folders` | [Carpetas propias](#carpetas-y-playlists-propias): nombre y orden. Se agregó en la versión 8 |
-| `collections` | Playlists: carpeta, nombre, orden y `trackIds` en orden |
+| `collections` | Playlists: carpeta, nombre, orden, `trackIds` en el orden propio y `sort` si se ven así |
 | `playlistCovers` | Imagen elegida para una playlist. Sin fila, se ve la portada gris. Se agregó en la versión 8 |
 | `settings` | Idioma, tema, perfil (nombre, descripción y foto), lo elegido para Inicio y borradores del simulador y de la rutina |
 | `playerState` | Cola, posición, velocidad y volumen |
@@ -78,6 +78,7 @@ Base `finalround`, versión 8 (`src/core/db/database.ts`).
 - **Siempre por id, nunca por nombre.** Una carpeta puede llamarse «Tango», como el baile, o como otra que ya se borró.
 - **No hay playlists sueltas.** Crear una, o moverla, a una carpeta que no existe falla sin cambiar nada. Eliminar una carpeta quita sus playlists, sus portadas y sus lugares en Inicio en una sola transacción; las canciones quedan.
 - **Conversión** (`upgradeCollections` en `domain/folder.ts`, la misma para la base y para las copias de seguridad): cada «carpeta» de antes, que era una lista, pasa a ser una carpeta con una playlist adentro. Las playlists van a una carpeta sin nombre, que se muestra como «Mis playlists» en el idioma de la app. Las listas conservan su id, y los de las carpetas salen de ellos: repetir la conversión no duplica.
+- **Las canciones van por fecha de importación**, las más nuevas primero, salvo que la playlist tenga `sort: 'manual'`. `useLibrary` ya entrega `trackIds` como se ve (`orderCollections`), y de ahí lo toman las pantallas, el reproductor y las rutinas. Lo guardado no se reordena: por eso las posiciones que llegan a `reorderCollection` se aplican sobre el orden que se ve. Los bailes y las listas generales también van por fecha; el buscador y los paneles para elegir, por título.
 
 ### Inicio (`domain/home.ts`)
 

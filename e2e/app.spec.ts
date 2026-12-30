@@ -17,10 +17,11 @@ test.afterEach(() => {
 
 const region = (page: Page) => page.getByRole('region', { name: 'Reproductor' });
 
+/** La última importada va primero: la lista queda A, B, C. */
 async function seedTango(page: Page) {
   await page.goto('/library/dance/tango');
   await page.getByRole('button', { name: 'Importar canciones' }).click();
-  await importFiles(page, [wav('A corto.wav', 2, 300), wav('B largo.wav', 30, 400), wav('C largo.wav', 30, 500)]);
+  await importFiles(page, [wav('C largo.wav', 30, 500), wav('B largo.wav', 30, 400), wav('A corto.wav', 2, 300)]);
   await closeSummary(page);
 }
 
@@ -162,6 +163,21 @@ test('una playlist: crear, agregar, ordenar con teclado, cambiar nombre y elimin
   await page.keyboard.press('ArrowDown');
   await expect(page.getByText('A corto: posición 2 de 2.')).toBeAttached();
   await page.keyboard.press('Space');
+  await expect(rows.first()).toHaveAccessibleName('Reproducir B largo');
+
+  // Moverla dejó la playlist con su orden: se puede volver a la fecha sin perderlo.
+  const sort = page.getByRole('group', { name: 'Ordenar canciones' });
+  await page.getByRole('button', { name: 'Opciones de la lista' }).click();
+  await expect(sort.getByRole('button', { name: 'Mi orden' })).toHaveAttribute('aria-pressed', 'true');
+  await sort.getByRole('button', { name: 'Fecha de importación' }).click();
+  await expect(sort.getByRole('button', { name: 'Fecha de importación' })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(rows.first()).toHaveAccessibleName('Reproducir A corto');
+  await page.getByRole('button', { name: 'Opciones de la lista' }).click();
+  await sort.getByRole('button', { name: 'Mi orden' }).click();
+  await page.keyboard.press('Escape');
+  await expect(rows.first()).toHaveAccessibleName('Reproducir B largo');
+  await page.reload();
   await expect(rows.first()).toHaveAccessibleName('Reproducir B largo');
 
   await page.getByRole('button', { name: 'Opciones de la lista' }).click();

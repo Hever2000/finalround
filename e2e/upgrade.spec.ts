@@ -87,6 +87,11 @@ test('una base de la 0.6.0 se abre entera: listas en carpetas, cola, rutina, cal
   await expect(folder('Mis playlists').getByRole('link', { name: 'Clase 2' })).toBeVisible();
   await folder('Mis playlists').getByRole('link', { name: 'Ronda 2' }).click();
   await expect(page.getByRole('button', { name: /^Reproducir (Tango|Samba)/ })).toHaveCount(2);
+  // Ahora va por fecha de importación, pero el orden que tenía sigue guardado.
+  await page.getByRole('button', { name: 'Opciones de la lista' }).click();
+  await expect(page.getByRole('button', { name: 'Fecha de importación' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Mi orden' }).click();
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: /^Reproducir (Tango|Samba)/ }).first()).toHaveAccessibleName('Reproducir Tango viejo');
 
   await page.goto('/training/stats');

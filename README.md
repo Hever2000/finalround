@@ -17,6 +17,8 @@ Las que ya tenías sin ordenar se agregan desde la pantalla de cada baile, o tod
 
 Para practicar otra cosa (Salsa, Bachata, una coreografía) creá una carpeta: queda en **Mi música** al mismo nivel que Latin y Standard. Adentro van todas las playlists que quieras, con tu portada o la gris que trae la app. Las carpetas y las playlists se renombran y se ordenan, y una playlist se puede pasar de una carpeta a otra. Eliminarlas no borra canciones.
 
+Las canciones van por fecha de importación, las más nuevas primero. En una playlist también podés moverlas a mano: queda con tu orden, y desde sus opciones se vuelve a la fecha cuando quieras.
+
 En **Inicio**, «Editar Inicio» deja elegir qué bailes y playlists se ven, y en qué orden. Ocultar algo no lo saca de Mi música.
 
 ## Simulador de finales

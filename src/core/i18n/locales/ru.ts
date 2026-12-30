@@ -141,6 +141,9 @@ export const ru: Translation = {
     addSelected_other: 'Добавить {{count}} песни',
     nothingToAdd: 'Больше нечего добавить.',
     options: 'Действия со списком',
+    sort: 'Порядок песен',
+    sortDate: 'По дате импорта',
+    sortManual: 'Мой порядок',
   },
   folders: {
     migrated: 'Мои плейлисты',

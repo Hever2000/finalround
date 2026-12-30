@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addToCollection, addTrack, createCollection, createCollectionInNewFolder, createFolder, db, deleteCollection, deleteFolder, deleteTracks,
   editCollection, getAudioBlob, getCovers, getTrack, listFolders, listPlaylistCovers, listTracksByDance, loadPlayerState, loadSettings, loadSimulationDrafts, onTracksDeleted, onTracksEdited, organizeByTitle, removeFromCollection, renameFolder,
-  moveCollection, moveCollectionToNewFolder, reorderCollection, reorderCollections, reorderFolders, saveCover, savePlayerState, saveSettings, saveSimulationDrafts, setDanceOf, setTrackBpm, updateTrack,
+  moveCollection, moveCollectionToNewFolder, reorderCollection, reorderCollections, reorderFolders, saveCover, savePlayerState, saveSettings, saveSimulationDrafts, setCollectionSort, setDanceOf, setTrackBpm, updateTrack,
 } from '@/core/db';
 import { playlistsOf } from '@/domain/folder';
 import { EMPTY_QUEUE } from '@/domain/queue';
@@ -103,10 +103,30 @@ describe('colecciones', () => {
     const id = await createCollectionInNewFolder('F', '  Final  ', []);
     await addToCollection(id, ['a', 'b']);
     await addToCollection(id, ['b', 'c']);
+    await setCollectionSort(id, 'manual');
     await reorderCollection(id, 2, 0);
     await removeFromCollection(id, 'a');
     await editCollection(id, { name: 'Semifinal' });
     expect(await db.collections.get(id)).toMatchObject({ name: 'Semifinal', trackIds: ['c', 'b'] });
+  });
+
+  it('mover una canción parte de lo que se ve, por fecha, y deja la playlist con su orden', async () => {
+    const id = await createCollectionInNewFolder('F', 'X', []);
+    for (const [index, trackId] of ['a', 'b', 'c'].entries()) await addTrack(makeTrack({ id: trackId, createdAt: index }), new Blob(['x']), id);
+    // Se ve c, b, a: la primera pasa al final.
+    await reorderCollection(id, 0, 2);
+    expect(await db.collections.get(id)).toMatchObject({ sort: 'manual', trackIds: ['b', 'a', 'c'] });
+    await reorderCollection(id, 0, 1);
+    expect(await db.collections.get(id)).toMatchObject({ sort: 'manual', trackIds: ['a', 'b', 'c'] });
+  });
+
+  it('pasar a fecha no borra el orden propio', async () => {
+    const id = await createCollectionInNewFolder('F', 'X', ['b', 'c', 'a']);
+    await setCollectionSort(id, 'manual');
+    await setCollectionSort(id, 'date');
+    const stored = await db.collections.get(id);
+    expect(stored).not.toHaveProperty('sort');
+    expect(stored!.trackIds).toEqual(['b', 'c', 'a']);
   });
 
   it('eliminarla no elimina sus temas', async () => {

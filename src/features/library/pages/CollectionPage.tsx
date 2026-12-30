@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
-import { addToCollection, deleteCollection, reorderCollection } from '@/core/db';
-import type { Collection } from '@/domain/collection';
+import { addToCollection, deleteCollection, reorderCollection, setCollectionSort } from '@/core/db';
+import type { Collection, CollectionSort } from '@/domain/collection';
 import type { Folder } from '@/domain/folder';
 import { hideItem, playlistItem, showItem } from '@/domain/home';
 import { tracksOfCollection } from '@/domain/library';
@@ -11,6 +11,7 @@ import { useBackTo } from '@/ui/backTo';
 import { IconButton } from '@/ui/Button';
 import { EditIcon, FolderIcon, HomeIcon, ImportIcon, MoreIcon, PlusIcon, TrashIcon } from '@/ui/icons';
 import { EmptyState, PageHeader } from '@/ui/Page';
+import { Segmented } from '@/ui/Segmented';
 import { ConfirmSheet, Sheet, SheetAction } from '@/ui/Sheet';
 import { showToast } from '@/ui/toast';
 import { PlayButtons } from '../components/PlayButtons';
@@ -110,6 +111,10 @@ function CollectionOptions({ collection, folders, onClose }: CollectionOptionsPr
     }
   };
 
+  const sortBy = (sort: CollectionSort) => {
+    setCollectionSort(collection.id, sort).catch(() => showToast(t('track.saveFailed')));
+  };
+
   if (view === 'edit') return <EditPlaylistSheet playlist={collection} onClose={onClose} />;
   if (view === 'move') return <MovePlaylistSheet playlist={collection} folders={folders} onClose={onClose} />;
   if (view === 'delete') {
@@ -134,6 +139,19 @@ function CollectionOptions({ collection, folders, onClose }: CollectionOptionsPr
   }
   return (
     <Sheet title={collection.name} onClose={onClose}>
+      <p aria-hidden="true" className="mb-2 text-sm text-muted">
+        {t('collection.sort')}
+      </p>
+      <Segmented
+        label={t('collection.sort')}
+        options={[
+          { value: 'date', text: t('collection.sortDate') },
+          { value: 'manual', text: t('collection.sortManual') },
+        ]}
+        value={collection.sort ?? 'date'}
+        onChange={sortBy}
+        className="mb-3"
+      />
       <SheetAction
         icon={<ImportIcon />}
         onClick={() => {

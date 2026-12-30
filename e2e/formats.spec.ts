@@ -90,7 +90,8 @@ test('avisa por separado de un video, de uno sin duración y de uno que no se pu
 
 test('un audio que este navegador no abre se avisa y no traba la cola', async ({ page }) => {
   await openImport(page);
-  await importFiles(page, [wav('A corto.wav', 2, 300), wav('B ajeno.wav', 5, 400), wav('C largo.wav', 30, 500)]);
+  // La última importada va primero: la lista queda A, B, C.
+  await importFiles(page, [wav('C largo.wav', 30, 500), wav('B ajeno.wav', 5, 400), wav('A corto.wav', 2, 300)]);
   await closeSummary(page);
   // Como queda al restaurar la copia de un teléfono que sí lo abría.
   await page.evaluate(async () => {
